@@ -322,6 +322,40 @@ func TestGmailLatestCode(t *testing.T) {
 	}
 }
 
+func TestGmailQueryTargetsRealSender(t *testing.T) {
+	// Live witness 2026-11-28: the code mail is From gFiber
+	// <no-reply@account.gfiber.com>, Subject "Important: Your one-time
+	// gFiber code", and one copy sat in TRASH. The old from:auth0 query
+	// matched 0 messages forever, and the default search excludes Trash.
+	var gotQ, gotTrash string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"access_token": "***","expires_in":3600}`))
+	})
+	mux.HandleFunc("/gmail/v1/users/me/messages", func(w http.ResponseWriter, r *http.Request) {
+		gotQ = r.URL.Query().Get("q")
+		gotTrash = r.URL.Query().Get("includeSpamTrash")
+		w.Write([]byte(`{}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	g := NewGmail(GoogleCreds{ClientID: "c", ClientSecret: "s", RefreshToken: "r"})
+	g.TokenURL = srv.URL + "/token"
+	g.APIBase = srv.URL
+	if _, err := g.LatestCode(context.Background(), time.Now().Add(-2*time.Minute)); err != nil {
+		t.Fatalf("LatestCode: %v", err)
+	}
+	if !strings.Contains(gotQ, "from:account.gfiber.com") || !strings.Contains(gotQ, `"one-time"`) {
+		t.Errorf("query must target the real sender/subject: %q", gotQ)
+	}
+	if !strings.Contains(gotQ, "newer_than:") {
+		t.Errorf("query must bound the window: %q", gotQ)
+	}
+	if gotTrash != "true" {
+		t.Errorf("messages.list must set includeSpamTrash=true, got %q", gotTrash)
+	}
+}
+
 func TestGmailIgnoresOldMail(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {

@@ -85,13 +85,15 @@ type Gmail struct {
 }
 
 // NewGmail prepares a fetcher with the production endpoints and the query
-// learned from the human-relay ritual (Auth0 mails the one-time code).
+// learned from the live mailbox (2026-11-28): the code mail is mailed by
+// gFiber <no-reply@account.gfiber.com> with subject "Important: Your
+// one-time gFiber code" — the old from:auth0 hint matched nothing.
 func NewGmail(c GoogleCreds) *Gmail {
 	return &Gmail{
 		Creds:    c,
 		TokenURL: "https://oauth2.googleapis.com/token",
 		APIBase:  "https://gmail.googleapis.com",
-		Query:    `from:auth0 "one-time"`,
+		Query:    `from:account.gfiber.com "one-time"`,
 		HTTP:     &http.Client{Timeout: 15 * time.Second},
 	}
 }
@@ -119,8 +121,10 @@ func (g *Gmail) LatestCode(ctx context.Context, notBefore time.Time) (string, er
 			InternalDate string `json:"internalDate"`
 		} `json:"messages"`
 	}
+	// includeSpamTrash: a live code mail was found parked in TRASH (2026-11-28);
+	// the default search excludes Trash and would have missed it forever.
 	if err := g.apiGet(ctx, tok, "/gmail/v1/users/me/messages",
-		url.Values{"q": {q}, "maxResults": {"5"}}, &list); err != nil {
+		url.Values{"q": {q}, "maxResults": {"5"}, "includeSpamTrash": {"true"}}, &list); err != nil {
 		return "", err
 	}
 	if len(list.Messages) == 0 {

@@ -26,11 +26,32 @@ have no portal password: login is a one-time code by e-mail, so the session
 is refreshed by a human ritual, not a token grant. `GFIBER_COOKIE_FILE` is a
 0600 file holding the raw `Cookie` header (`__session__0=...; __session__1=...`),
 re-read on every poll; a refresh by any helper (browser extension, script) is
-picked up without restarting the pusher. A `401` means the session expired:
-redo the code login and rewrite the file.
+picked up without restarting the pusher. A `401` means the session expired;
+with autoheal configured (next section) the pusher fixes it itself, and the
+manual ritual is only the fallback.
 
 Secret hygiene: the portal ships the account PIN and both Wi-Fi passwords in
 these responses; they stay inside the client and are never pushed.
+
+## Session autoheal (proven operating model, drill GREEN 2026-11-28)
+
+A `401`/`403` no longer requires the human ritual: on a dead session the
+pusher re-mints its own one entirely headlessly —
+
+1. walks the Auth0 login for `GFIBER_ACCOUNT_EMAIL` and requests the e-mailed
+   one-time code (Auth0 has never gated this POST with a JS challenge);
+2. fetches the code straight from Gmail via the OAuth refresh token in
+   `GFIBER_GOOGLE_FILE` (`{client_id, client_secret, refresh_token}`, 0600),
+   querying `from:account.gfiber.com "one-time"` **including spam+trash** —
+   gFiber sends the mail (not Auth0) and mailbox filters may trash it;
+3. completes the walk, rewrites `GFIBER_COOKIE_FILE`, and appends an
+   `autoheal` row to `GFIBER_AUTOHEAL_LEDGER` (watchdog-CRLF CSV).
+
+Measured in production: dead → fresh session in 4 m 42 s (jar-kill drill);
+healthy steady-state heals land in ~10 s. A `GFIBER_REMINT_MIN_INTERVAL`
+(default 30 m) guard stops re-mint loops; two consecutive failures stand the
+healer down with a logged reason and leave the alarm path to the watchdog.
+Optional overrides: `GFIBER_GMAIL_QUERY`, `GFIBER_LOGIN_URL`.
 
 ## Configuration (environment)
 

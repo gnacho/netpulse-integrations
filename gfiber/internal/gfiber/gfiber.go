@@ -23,6 +23,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -120,7 +122,7 @@ func New(cfg Config, loggers ...*slog.Logger) *Poller {
 	}
 	var census *censusClient
 	if cfg.CensusURL != "off" {
-		census = newCensusClient(cfg.CensusURL, hc)
+		census = newCensusClient(cfg.CensusURL, cfg.RouterMAC, hc)
 	}
 	return &Poller{base: strings.TrimSuffix(base, "/"), cfg: cfg, http: hc, census: census, log: log}
 }
@@ -514,14 +516,16 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	} else {
 		applyDeviceTopology(data, &tp)
 	}
-	// Router-local bus: one anonymous session, the client census AND the
-	// WAN truth (addresses + jack link speed). Best-effort per section —
-	// a dead or denied bus falls the unit rows back to the static map and
-	// leaves the wan/ports sections absent, and the cloud push stands on
-	// its own either way.
+	// Router-local bus: one anonymous session, paced reads of the client
+	// census, the WAN truth (addresses + jack link speed + whole-mesh
+	// topology), and the gateway radios. Best-effort per section — a dead
+	// or denied bus falls the unit rows back to the static map, leaves the
+	// wan/wireless sections absent, and the cloud push stands on its own
+	// either way.
 	var censusRows []CensusRow
+	var bs boxStatus
 	if p.census != nil {
-		bs := p.census.status(ctx)
+		bs = p.census.status(ctx)
 		if bs.err != nil {
 			p.log.Warn("gfiber: router-local census unavailable, extender attribution falls back to static map", "err", bs.err)
 		} else {
@@ -531,10 +535,41 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 		if bs.wanErr != nil {
 			p.log.Warn("gfiber: router-local WAN unavailable", "err", bs.wanErr)
 		} else if bs.wan != nil {
+			// Decoration first, WAN labelling last: both write
+			// fdb.ports, and applyWan's "WAN" label on the uplink jack
+			// is the one that must survive.
+			gw := p.meshGateway(bs.wan)
+			applyUnitExtras(data, gw)
 			applyWan(data, bs.wan)
 			p.log.Info("gfiber: box WAN", "ipv4", bs.wan.IPv4, "mask", netmaskCIDR(bs.wan.IPv4Net),
-				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan))
+				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan), "mesh_units", len(bs.wan.Mesh))
+			if gw != nil {
+				p.log.Info("gfiber: gateway mesh row", "mac", gw.MAC, "ipv6", strings.Join(gw.IPv6, ","),
+					"jacks", len(gw.Jacks), "bssids", len(gw.Bssids), "iface_macs", len(gw.IfaceMACs))
+			}
 		}
+		if bs.wifiErr != nil {
+			p.log.Warn("gfiber: router-local radios unavailable", "err", bs.wifiErr)
+		} else {
+			var gwRows []CensusRow
+			if gw := p.meshGateway(bs.wan); gw != nil { // bs.wan nil-safe inside
+				for _, r := range censusRows {
+					if strings.EqualFold(r.Upstream, gw.MAC) && !r.IsUnitSelf {
+						gwRows = append(gwRows, r)
+					}
+				}
+			}
+			applyRadios(data, bs.wifi, gwRows)
+			var bands []string
+			for _, w := range bs.wifi {
+				if w.Enabled && w.Up {
+					bands = append(bands, w.Band)
+				}
+			}
+			p.log.Info("gfiber: box radios", "networks", len(bs.wifi), "up_bands", strings.Join(bands, ","))
+		}
+		applyCensusV6(data, censusRows)
+		p.logFreeDecodes(censusRows)
 	}
 	var et extenderTopoResp
 	if err := p.get(ctx, "network-mgt/v2/portal/api/v1/getextenderstopology", &et); err != nil {
@@ -550,7 +585,7 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 			}
 			p.lastCensus[r.Upstream] = append(p.lastCensus[r.Upstream], r)
 		}
-		p.units = p.buildUnits(&et, censusRows)
+		p.units = p.buildUnits(&et, censusRows, bs.wan)
 	}
 	// Attribute clients behind an extender on the gateway FDB: a WIRED
 	// MAC behind unit X moves to an extender-specific port, which the
@@ -594,6 +629,78 @@ func (p *Poller) censusClients(unitMAC string) []CensusRow {
 	return p.lastCensus[strings.ToUpper(unitMAC)]
 }
 
+// meshGateway returns the gateway's own row of a decoded mesh: the row
+// keyed by the configured RouterMAC, else the row carrying the census
+// address. Nil-safe on a nil WanStatus (WAN probe failed this cycle).
+func (p *Poller) meshGateway(wan *WanStatus) *MeshUnit {
+	if wan == nil || len(wan.Mesh) == 0 {
+		return nil
+	}
+	if p.census != nil {
+		return p.census.meshSelfRow(wan.Mesh)
+	}
+	return nil
+}
+
+// meshRowFor returns a mesh unit by MAC.
+func meshRowFor(wan *WanStatus, unitMAC string) *MeshUnit {
+	if wan == nil {
+		return nil
+	}
+	return unitExtrasFromMesh(wan.Mesh, unitMAC)
+}
+
+// logFreeDecodes journals what the free census decodes produced this
+// cycle: the device-type taxonomy and the PHY-rate Wi-Fi generations.
+// Neither has a contract home yet (named upstream proposals, t_690b555c)
+// — the journal is the evidence trail until gnacho/netpulse grows slots.
+func (p *Poller) logFreeDecodes(rows []CensusRow) {
+	if len(rows) == 0 {
+		return
+	}
+	types := map[string]int{}
+	protos := map[string]int{}
+	v6 := 0
+	for _, r := range rows {
+		if r.IsUnitSelf {
+			continue
+		}
+		t := r.Type
+		if t == "" {
+			t = "unknown"
+		}
+		types[t]++
+		if r.IPv6 != "" {
+			v6++
+		}
+		ph := max(r.PhyUpMbps, r.PhyDownMbps)
+		if g := censusProtocol(ph); g != "" {
+			protos[g]++
+		}
+	}
+	p.log.Info("gfiber: census free decodes",
+		"types", fmtSmap(types), "wifi_generations", fmtSmap(protos), "clients_v6", v6)
+}
+
+// fmtSmap renders a small counter map for the journal, sorted by key.
+func fmtSmap(m map[string]int) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var sb strings.Builder
+	for i, k := range keys {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(k)
+		sb.WriteString("=")
+		sb.WriteString(strconv.Itoa(m[k]))
+	}
+	return sb.String()
+}
+
 // extenderPort names the gateway FDB port standing for one extender unit.
 func extenderPort(slug string) string { return "ext-" + strings.TrimPrefix(slug, "gfiber-") }
 
@@ -608,7 +715,7 @@ func extenderPort(slug string) string { return "ext-" + strings.TrimPrefix(slug,
 // (WirelessSide) and signal map (Wireless.Clients) the census carries.
 // Without a census the row falls back to Config.ExtenderClients. A MAC
 // claimed by two units keeps the first roster entry.
-func (p *Poller) buildUnits(et *extenderTopoResp, censusRows []CensusRow) []Unit {
+func (p *Poller) buildUnits(et *extenderTopoResp, censusRows []CensusRow, wan *WanStatus) []Unit {
 	// Index census rows by upstream unit MAC.
 	byUnit := map[string][]CensusRow{}
 	for _, r := range censusRows {
@@ -688,6 +795,11 @@ func (p *Poller) buildUnits(et *extenderTopoResp, censusRows []CensusRow) []Unit
 		if len(clients) > 0 {
 			u.Payload.Wireless = &probe.WirelessData{Clients: clients}
 		}
+		// Mesh decoration from the shared network.topology decode: the
+		// unit's own ethernet ports, BSSIDs and interface MACs ride its
+		// row (t_690b555c). Nil mesh (bus dead this cycle) leaves the
+		// cloud-built payload untouched.
+		applyUnitExtras(&u.Payload, meshRowFor(wan, u.MAC))
 		units = append(units, u)
 	}
 	return units

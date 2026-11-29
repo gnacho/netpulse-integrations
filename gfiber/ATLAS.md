@@ -154,6 +154,20 @@ LAN ubus call). ★ = already in production today.
 
 ## 4. Recommended next batch (after GFIBER-WANIP's WAN slice)
 
+> **SHIPPED 2026-11-29 (t_690b555c, this batch's commit below):** items 1–3
+> are live in the pusher. `network.topology` now decodes the WHOLE mesh
+> (keys are unit MACs on fw 1.1.6; radio vaps report `WLAN2G/5G/6G`):
+> gateway + both extender rows carry `fdb.ports`, `wireless.ownBssids` and
+> `system.ifaceMacs` from the ONE call the WAN slice already made.
+> `webinfo.wireless` fills the gateway `wireless.radios` (enabled+up bands,
+> census-derived client counts). Free decodes: census IPv6 fills gateway ARP
+> (#2109 v6), `type` taxonomy + PHY-rate→generation + association uptime are
+> decoded and journalled each cycle (`gfiber: census free decodes`).
+> Contract slots still missing (proposals, NOT faked): per-unit/gateway IPv6
+> (v6 rides ARP for clients; unit v6 journalled only), `Radio.SSID/Up/Network`
+> (guest + down radios omitted), `WirelessClient.Protocol`, client category
+> ledger slot, association-uptime slot.
+
 1. **One extra box RPC — `network.topology`** — feeds FOUR fields per cycle:
    negotiated jack link speed (gateway row), per-unit ethernet port states,
    `OwnBssids` + `IfaceMACs` for all three rows, and per-unit v6. Cheapest

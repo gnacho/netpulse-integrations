@@ -1,5 +1,22 @@
 # Changelog — gfiber
 
+## 0.5.0
+
+- The mesh row-up (atlas batch 2): `network.topology` is now decoded for
+  ALL units (keys are unit MACs on fw 1.1.6), so the gateway and both
+  extender rows carry per-unit `fdb.ports` (ETHER jacks, negotiated
+  speeds), `wireless.ownBssids` (radio vaps) and `system.ifaceMacs` —
+  still one bus call, no extra fleet rows.
+- `data_repo.webinfo.wireless` over the same session fills the gateway
+  row's `wireless.radios`: enabled+up bands with census-derived client
+  counts. SSID/up/guest state has no contract slot (see ATLAS §4), so
+  every radio is journalled (`gfiber: box radios`).
+- Free decodes on the census we already read: per-client global IPv6 rides
+  the gateway ARP (#2109 accepts v6); device `type` taxonomy,
+  PHY-rate→Wi-Fi-generation and association epoch are decoded and
+  summarised each cycle (`gfiber: census free decodes …`) pending contract
+  slots (category, protocol, uptime — named in ATLAS §4, not faked).
+
 ## 0.4.0
 
 - WAN truth on the gateway row: public IPv4 (`data.wan.ip`, the server's

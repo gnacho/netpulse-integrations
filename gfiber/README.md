@@ -98,6 +98,22 @@ no view field in the contract yet — it is journalled each cycle
 Any WAN probe failure omits both sections (nil = no new data), never a
 false "down".
 
+## Mesh row-up: per-unit ports/BSSIDs, gateway radios, free decodes
+
+The same `network.topology` answer covers the WHOLE mesh (keys are unit
+MACs on fw 1.1.6): the gateway and both extender rows decorate with
+per-unit `fdb.ports`, `wireless.ownBssids` (radio vaps report
+`WLAN2G/5G/6G`) and `system.ifaceMacs` — zero extra RPCs. A second call,
+`data_repo.webinfo.wireless`, fills the gateway row's `wireless.radios`
+(enabled+up bands, client counts from the census); band SSIDs (primary vs
+guest) and per-radio up state have no contract slot, so the full table is
+journalled (`gfiber: box radios …`). Free decodes on the census already
+made: per-client global IPv6 rides the gateway ARP (#2109), and device
+`type`, PHY-rate→Wi-Fi-generation and association epoch are summarised
+each cycle (`gfiber: census free decodes types=… wifi_generations=…
+clients_v6=…`) pending contract slots. See `ATLAS.md` §4 for the named
+upstream proposals.
+
 ## Build & test
 
 ```console

@@ -8,8 +8,14 @@
 // unit's per-interface link state — the router's own ETHER row is the fiber
 // jack, and its speed is what the portal's Internet section shows.
 //
-// Both ride the census session: one login per cycle, three calls total —
-// the bus answers slowly and 500s under probe bursts, so no extra mint.
+// network.topology is keyed by UNIT MAC and covers the whole mesh: one call
+// yields the gateway's jacks plus every extender's ports, BSSIDs and per-unit
+// IPv6 (t_690b555c) — no extra RPC. data_repo.webinfo.wireless adds the
+// gateway's radios (band/ssid/up) on the same session.
+//
+// All reads ride the census session: one login per cycle, four calls total —
+// the bus answers slowly and 500s under probe bursts, so no extra mint and a
+// small gap between calls.
 package gfiber
 
 import (
@@ -21,6 +27,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gnacho/netpulse/agent/probe"
 )
@@ -46,26 +53,60 @@ type WanStatus struct {
 	// ONT drop). Ambiguity leaves it nil rather than guessing.
 	Jacks []EthJack
 	Jack  *EthJack
+
+	// Mesh is the whole network.topology payload decoded by unit MAC
+	// (uppercase keys): all fleet units, not just the gateway. It is the
+	// source the unit rows are decorated from (ports, BSSIDs, iface MACs,
+	// per-unit v6) — decoded once per cycle from the same call that
+	// yields the jacks.
+	Mesh map[string]*MeshUnit
+}
+
+// MeshUnit is one unit's row in network.topology, decoded for the row
+// payloads: Ethernet port states, every BSSID with its band, the full
+// interface-MAC set, and the unit's own addresses.
+type MeshUnit struct {
+	MAC      string // the topology key (unit MAC, uppercase)
+	IP       string // LAN IPv4 (join key for the gateway row)
+	IPv6     []string
+	Hostname string
+	Jacks    []EthJack        // ETHER interfaces, ifname order
+	Bssids   []probe.OwnBSSID // WLAN interfaces (Iface label + band)
+	// BandMACs maps band -> the unit's BSSID MACs on that band (primary,
+	// guest and mesh vaps — the atlas's phantom-client killer).
+	BandMACs  map[string][]string
+	IfaceMACs []string // every info[].mac, sorted, deduped
 }
 
 // boxStatus is one bus cycle of router-local truth. A failed section comes
 // back nil/errored on its own: the census falls back to the static map,
 // the WAN section stays absent (nil = probe failed; never invented).
 type boxStatus struct {
-	rows   []CensusRow
-	err    error // census rows: attribution fallback signal
-	wan    *WanStatus
-	wanErr error // WAN truth: section omitted
+	rows    []CensusRow
+	err     error // census rows: attribution fallback signal
+	wan     *WanStatus
+	wanErr  error // WAN truth: section omitted
+	wifi    []WifiRadio
+	wifiErr error // radios: section omitted
 }
 
-// status mints one anonymous session and reads the census rows plus the WAN
-// truth over it (see header comment for why these three calls share a ride).
+// status mints one anonymous session and reads the census rows, the WAN
+// truth and the radios over it (see header comment for why these calls
+// share a ride). The bus 500s under probe BURSTS, so the reads are
+// strictly serialized on one session with a small gap (the calls never
+// overlap, which is the discipline the atlas probe ledger proved).
 func (c *censusClient) status(ctx context.Context) boxStatus {
 	var bs boxStatus
 	sid, err := c.login(ctx)
 	if err != nil {
-		bs.err, bs.wanErr = err, err
+		bs.err, bs.wanErr, bs.wifiErr = err, err, err
 		return bs
+	}
+	pace := func() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 	rows, err := c.topologyWith(ctx, sid)
 	if err != nil {
@@ -73,17 +114,26 @@ func (c *censusClient) status(ctx context.Context) boxStatus {
 	} else {
 		bs.rows = rows
 	}
+	pace()
 	wan, werr := c.wanWith(ctx, sid)
 	if werr != nil {
 		bs.wanErr = werr
 	} else {
 		bs.wan = wan
 	}
+	pace()
+	wifi, ferr := c.wirelessWith(ctx, sid)
+	if ferr != nil {
+		bs.wifiErr = ferr
+	} else {
+		bs.wifi = wifi
+	}
 	return bs
 }
 
-// wanWith reads the WAN addresses and the jack link speed for an
-// authenticated session.
+// wanWith reads the WAN addresses and the whole-mesh topology for an
+// authenticated session: one devices call plus one network.topology call
+// that serves the gateway jacks AND every unit row's decoration.
 func (c *censusClient) wanWith(ctx context.Context, sid string) (*WanStatus, error) {
 	raw, err := c.ubusCall(ctx, sid, "data_repo.webinfo", "devices", map[string]any{})
 	if err != nil {
@@ -96,11 +146,20 @@ func (c *censusClient) wanWith(ctx context.Context, sid string) (*WanStatus, err
 	if raw, err = c.ubusCall(ctx, sid, "network", "topology", map[string]any{}); err != nil {
 		return nil, fmt.Errorf("network.topology: %w", err)
 	}
-	jacks, err := decodeWanJacks(raw, c.host())
+	mesh, err := decodeMesh(raw)
 	if err != nil {
 		return nil, err
 	}
-	wan.Jacks = jacks
+	wan.Mesh = mesh
+
+	// The router's own row is the jack source: joined by unit MAC when
+	// configured (the honest key — the topology is keyed by MAC), else by
+	// the address we dial.
+	self := c.meshSelfRow(mesh)
+	if self == nil {
+		return nil, fmt.Errorf("network.topology: no row for router %q", c.host())
+	}
+	wan.Jacks = self.Jacks
 	var up []*EthJack
 	for i := range wan.Jacks {
 		if wan.Jacks[i].Up && wan.Jacks[i].Mbps > 0 {
@@ -111,6 +170,23 @@ func (c *censusClient) wanWith(ctx context.Context, sid string) (*WanStatus, err
 		wan.Jack = up[0]
 	}
 	return wan, nil
+}
+
+// meshSelfRow finds the gateway's topology row: the key equal to the
+// configured RouterMAC first (the topology's real join key), then the row
+// whose LAN address equals the address we dial.
+func (c *censusClient) meshSelfRow(mesh map[string]*MeshUnit) *MeshUnit {
+	if mac := strings.ToUpper(strings.TrimSpace(c.macHint())); mesh != nil && mac != "" {
+		if u := mesh[mac]; u != nil {
+			return u
+		}
+	}
+	for _, u := range mesh {
+		if u.IP != "" && u.IP == c.host() {
+			return u
+		}
+	}
+	return nil
 }
 
 // host is the router address the census client dials — also the address the
@@ -160,58 +236,82 @@ func decodeWanDevices(raw json.RawMessage) (*WanStatus, error) {
 	return w, nil
 }
 
-// topoDevice is one unit's row in network.topology: its LAN address plus
-// per-interface media and negotiated link speed. Radios ride medium_type
-// "DOCSIS"? No — they report IEEE80211 media; only ETHER rows are jacks.
-// Speeds arrive as decimal strings ("2500", "0").
+// topoDevice is one unit's row in network.topology: its addresses plus the
+// per-interface media, MAC and negotiated link speed. Radios report media
+// WLAN2G/WLAN5G/WLAN6G (firmware 1.1.6; older captures said IEEE80211 — the
+// live shape wins, and anything that is not ETHER is not a jack). Speeds
+// arrive as decimal strings ("2500", "0") or are absent on radio rows.
 type topoDevice struct {
-	IP   string `json:"ip"`
-	Info map[string]struct {
+	IP       string   `json:"ip"`
+	IPv6     []string `json:"ipv6"`
+	Hostname string   `json:"hostname"`
+	Info     map[string]struct {
+		MAC        string `json:"mac"`
 		MediumType string `json:"medium_type"`
 		Speed      string `json:"speed"`
 	} `json:"info"`
 }
 
-// decodeWanJacks reads the router's own Ethernet interfaces out of
-// network.topology. The router's row is the one whose ip equals the address
-// we dial; everything that is not an ETHER port (radios) is not a jack.
-func decodeWanJacks(raw json.RawMessage, hostIP string) ([]EthJack, error) {
+// decodeMesh reads the whole mesh out of network.topology, keyed by the
+// unit MAC (uppercase). The gateway is just another row there.
+func decodeMesh(raw json.RawMessage) (map[string]*MeshUnit, error) {
 	var topo map[string]topoDevice
 	if err := json.Unmarshal(raw, &topo); err != nil {
 		return nil, fmt.Errorf("network.topology: %w", err)
 	}
-	if hostIP == "" {
-		return nil, fmt.Errorf("network.topology: no router address to match")
-	}
-	var self *topoDevice
-	for _, v := range topo {
-		if v.IP == hostIP {
-			row := v
-			self = &row
-			break
+	mesh := make(map[string]*MeshUnit, len(topo))
+	for macKey, dev := range topo {
+		u := &MeshUnit{
+			MAC:      strings.ToUpper(strings.TrimSpace(macKey)),
+			IP:       strings.TrimSpace(dev.IP),
+			IPv6:     dev.IPv6,
+			Hostname: strings.TrimSpace(dev.Hostname),
+			BandMACs: map[string][]string{},
 		}
-	}
-	if self == nil {
-		return nil, fmt.Errorf("network.topology: no row for router %q", hostIP)
-	}
-	names := make([]string, 0, len(self.Info))
-	for name := range self.Info {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	var jacks []EthJack
-	for _, name := range names {
-		e := self.Info[name]
-		if !strings.EqualFold(e.MediumType, "ETHER") {
-			continue
+		names := make([]string, 0, len(dev.Info))
+		for name := range dev.Info {
+			names = append(names, name)
 		}
-		mbps, err := strconv.Atoi(strings.TrimSpace(e.Speed))
-		if err != nil {
-			mbps = 0
+		sort.Strings(names)
+		macsSeen := map[string]bool{}
+		for _, name := range names {
+			e := dev.Info[name]
+			if e.MAC != "" && !macsSeen[strings.ToUpper(e.MAC)] {
+				macsSeen[strings.ToUpper(e.MAC)] = true
+				u.IfaceMACs = append(u.IfaceMACs, strings.ToUpper(e.MAC))
+			}
+			switch strings.ToUpper(strings.TrimSpace(e.MediumType)) {
+			case "ETHER":
+				mbps, err := strconv.Atoi(strings.TrimSpace(e.Speed))
+				if err != nil {
+					mbps = 0
+				}
+				u.Jacks = append(u.Jacks, EthJack{Iface: name, Up: mbps > 0, Mbps: mbps})
+			case "WLAN2G", "WLAN5G", "WLAN6G":
+				suffix := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(e.MediumType)), "WLAN")
+				band := map[string]string{"2G": "2.4 GHz", "5G": "5 GHz", "6G": "6 GHz"}[suffix]
+				if e.MAC == "" || band == "" {
+					continue
+				}
+				u.Bssids = append(u.Bssids, probe.OwnBSSID{Iface: name, BSSID: strings.ToUpper(e.MAC), SSID: ""})
+				u.BandMACs[band] = append(u.BandMACs[band], strings.ToUpper(e.MAC))
+			}
 		}
-		jacks = append(jacks, EthJack{Iface: name, Up: mbps > 0, Mbps: mbps})
+		mesh[u.MAC] = u
 	}
-	return jacks, nil
+	if len(mesh) == 0 {
+		return nil, fmt.Errorf("network.topology: empty mesh")
+	}
+	return mesh, nil
+}
+
+// unitExtrasFromMesh returns one row's decoration from the shared mesh
+// decode, or nil when the mesh does not know that unit.
+func unitExtrasFromMesh(mesh map[string]*MeshUnit, unitMAC string) *MeshUnit {
+	if mesh == nil {
+		return nil
+	}
+	return mesh[strings.ToUpper(strings.TrimSpace(unitMAC))]
 }
 
 // applyWan maps the box WAN truth onto the gateway payload. The addresses

@@ -45,15 +45,27 @@ type CensusRow struct {
 	SignalDbm  int    // Wi-Fi RSSI (0 when unknown)
 	SSID       string // SSID the station is on ("" when unknown)
 	IsUnitSelf bool   // row is the gateway or an extender itself
+
+	// Free decodes of fields the census already carries (t_690b555c):
+	// the bus row includes ipAddresses[], connections[].uptime and the
+	// PHY rates — reading them costs no extra RPC.
+	IPv6        string // global-ish v6 address ("" when the client has none)
+	Type        string // bus device taxonomy, verbatim ("phone","TV","washer",…)
+	PhyUpMbps   int    // uplink PHY rate (0 when unknown/wired)
+	PhyDownMbps int    // downlink PHY rate (0 when unknown/wired)
+	AssocEpoch  int64  // connections[].uptime: the wall-clock second the station
+	// associated (measured: equals router uptime for never-roamed clients),
+	// 0 when unknown. Not a duration — the bus clock epoch is 1970.
 }
 
 // censusClient talks to the router-local ubus bus.
 type censusClient struct {
 	base string // e.g. https://192.168.1.1
+	mac  string // gateway bridge MAC (network.topology join key; "" = match by IP)
 	http *http.Client
 }
 
-func newCensusClient(base string, fallback *http.Client) *censusClient {
+func newCensusClient(base, routerMAC string, fallback *http.Client) *censusClient {
 	if base == "" {
 		base = "https://192.168.1.1"
 	}
@@ -68,8 +80,12 @@ func newCensusClient(base string, fallback *http.Client) *censusClient {
 		// transports, but keep our own timeout posture.
 		hc.Transport = fallback.Transport
 	}
-	return &censusClient{base: strings.TrimSuffix(base, "/"), http: hc}
+	return &censusClient{base: strings.TrimSuffix(base, "/"), mac: strings.ToUpper(strings.TrimSpace(routerMAC)), http: hc}
 }
+
+// macHint is the configured gateway bridge MAC (uppercase, possibly ""):
+// the honest join key for the gateway's own row in network.topology.
+func (c *censusClient) macHint() string { return c.mac }
 
 // ubusCall posts one JSON-RPC "call" envelope and returns the raw result.
 func (c *censusClient) ubusCall(ctx context.Context, sid, object, method string, params any) (json.RawMessage, error) {
@@ -166,12 +182,19 @@ func (c *censusClient) topologyWith(ctx context.Context, sid string) ([]CensusRo
 			Hostname    string `json:"hostname"`
 			UpstreamID  string `json:"upstreamId"`
 			Type        string `json:"type"`
+			IPAddresses []struct {
+				Address string `json:"address"`
+				Version int    `json:"version"`
+			} `json:"ipAddresses"`
 			Connections []struct {
 				Type     string `json:"type"`
+				Uptime   int64  `json:"uptime"`
 				Wireless *struct {
-					Radio string `json:"radio"`
-					SSID  string `json:"ssid"`
-					RSSI  int    `json:"rssi"`
+					Radio           string `json:"radio"`
+					SSID            string `json:"ssid"`
+					RSSI            int    `json:"rssi"`
+					UplinkPhyRate   int    `json:"uplinkPhyRate"`
+					DownlinkPhyRate int    `json:"downlinkPhyRate"`
 				} `json:"wireless"`
 			} `json:"connections"`
 		} `json:"results"`
@@ -189,9 +212,24 @@ func (c *censusClient) topologyWith(ctx context.Context, sid string) ([]CensusRo
 			MAC:        mac,
 			Hostname:   strings.TrimSpace(r.Hostname),
 			Upstream:   strings.ToUpper(strings.TrimSpace(r.UpstreamID)),
+			Type:       strings.TrimSpace(r.Type),
 			IsUnitSelf: strings.EqualFold(strings.TrimSpace(r.Type), "Router") || strings.EqualFold(strings.TrimSpace(r.Type), "Extender"),
 		}
+		for _, ip := range r.IPAddresses {
+			addr := strings.TrimSpace(ip.Address)
+			if addr == "" {
+				continue
+			}
+			// v4 already rides the cloud census (ARP/DHCP); keep the first
+			// non-link-local, non-ULA v6 for the ARP fill below — a ULA
+			// (fd00::/8) is a local scheme, not a routable identity the
+			// ledger should prefer over a real lease.
+			if ip.Version == 6 && row.IPv6 == "" && !strings.HasPrefix(strings.ToLower(addr), "fe80:") && !strings.HasPrefix(strings.ToLower(addr), "fd") {
+				row.IPv6 = addr
+			}
+		}
 		for _, cn := range r.Connections {
+			row.AssocEpoch = cn.Uptime // last seen connection's association stamp
 			switch strings.ToLower(strings.TrimSpace(cn.Type)) {
 			case "ethernet":
 				row.Ethernet = true
@@ -200,6 +238,8 @@ func (c *censusClient) topologyWith(ctx context.Context, sid string) ([]CensusRo
 					row.Band = censusBand(cn.Wireless.Radio)
 					row.SignalDbm = cn.Wireless.RSSI
 					row.SSID = strings.TrimSpace(cn.Wireless.SSID)
+					row.PhyUpMbps = cn.Wireless.UplinkPhyRate
+					row.PhyDownMbps = cn.Wireless.DownlinkPhyRate
 				}
 			}
 			if row.Ethernet || row.Band != "" {

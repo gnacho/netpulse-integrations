@@ -102,3 +102,98 @@ cluster (101 pods): `testdata/pods.json`, `node.json`, `summary.json`,
 Redactions: boot/machine/system UUIDs replaced, the public IPv6 address
 mapped to documentation space, bulk noise the decoders never read dropped.
 No test needs a cluster, a Linux box, or credentials.
+
+## Install
+
+Create the router in NetPulse as type `external` (see `deploy/` in the
+repository README for why the API cannot do it), mint its agent token, then
+on the node:
+
+```console
+sudo mkdir -m 0700 /etc/netpulse-rke2
+sudo cp ca.crt token /etc/netpulse-rke2/          # 0600 files, root-owned
+```
+
+Download the `rke2_<version>_linux_<arch>.tar.gz` asset (plus its
+`.sha256`) from the repository's releases, extract and install:
+
+```console
+tar xzf rke2_0.1.0_linux_amd64.tar.gz             # -> rke2-pusher
+sudo install -m 0755 rke2-pusher /usr/local/bin/
+```
+
+`token` is a bound ServiceAccount token, minted with
+`kubectl create token netpulse-pusher --duration 8760h`; calendar the
+re-mint before it expires. The agent token lives in the `EnvironmentFile`
+below, not in the unit.
+
+## systemd
+
+```ini
+[Unit]
+Description=NetPulse RKE2 node pusher
+After=network-online.target rke2-server.service
+Wants=network-online.target
+
+[Service]
+Environment=NETPULSE_SLUG=rke2-legion
+Environment=NETPULSE_INTERVAL=60s
+Environment=NETPULSE_CA_FILE=/etc/ssl/certs/ca-certificates.crt
+Environment=RKE2_TOKEN_FILE=/etc/netpulse-rke2/token
+Environment=RKE2_CA_FILE=/etc/netpulse-rke2/ca.crt
+EnvironmentFile=/etc/netpulse-rke2/env      # NETPULSE_SERVER=... NETPULSE_TOKEN=... (0600)
+ExecStart=/usr/local/bin/rke2-pusher
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Declare the real interval: the server's freshness TTL is 3×interval.
+
+## Upgrade
+
+Replace the binary and restart; the payload shape is additive. The
+ServiceAccount token is re-read from its file on every request and the
+cluster CA is re-checked on mtime, so credential rotation is a file drop
+with no restart.
+
+## Compatibility
+
+Validated on a single-node RKE2 `v1.36.6+rke2r1` (Ubuntu 26.04.1, containerd
+2.3.7-k3s1, containerd socket at `/run/k3s/containerd/containerd.sock`).
+K3s shares the apiserver, kubelet and `/proc` wire shapes this pusher reads
+but is untested on K3s hardware so far. The pusher needs only the current
+external-agent ingest contract (verified against NetPulse server 2.54.0).
+`data.workloads` display waits for the core release that lands
+[gnacho/netpulse#2227](https://github.com/gnacho/netpulse/issues/2227);
+older servers ignore the section, so the row is fully functional without it.
+
+## Validation history
+
+- 2026-11-29, first deployment: single-node RKE2 `v1.36.6+rke2r1`,
+  Ubuntu 26.04.1, containerd 2.3.7-k3s1, pushed to NetPulse 2.54.0 as the
+  external agent-only row `rke2-legion` at a 60 s interval. 101 pods.
+- Working: the row shows `status=online` with live uptime, CPU and memory;
+  every cycle reports the same 101 workloads by stable pod UID; absence is
+  honest — `temp` is absent because the board exposes no readable thermal
+  zone, and CPU/rates are absent on the first cycle because no delta
+  exists yet.
+- Fallback proven live: during bring-up, before the ServiceAccount RBAC
+  settled, the apiserver path degraded and the pusher logged
+  `primary source degraded, consulting kubelet` while workloads kept
+  flowing from kubelet `/pods` — 101 of them — and the row never aged out.
+  Adding `nodes/stats` to the ClusterRole (the kubelet authorizes
+  `/stats/summary` as a subresource) cleared the primary path; the journal
+  has been warning-free since.
+- Coexistence: the gFiber pusher runs on the same host; both rows stay
+  fresh independently.
+- Not yet verified on hardware: a full control-plane outage (the kubelet
+  fallback was exercised live by an RBAC gap, not by an apiserver actually
+  down; that outage shape is pinned by fixture tests only), K3s hosts, and
+  multi-node clusters.
+- Not implemented: client sections (no ARP/DHCP/FDB — pods and host
+  neighbors are invisible), per-pod CPU/memory usage (the census carries
+  count and state only), watch/informer streaming (the pusher polls per
+  interval).

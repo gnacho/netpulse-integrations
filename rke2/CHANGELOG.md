@@ -1,6 +1,6 @@
 # Changelog — rke2
 
-## 0.1.0
+## 0.1.0 - unreleased
 
 - First slice: RKE2 node as a NetPulse external agent. System section
   (uptime, load, memory in bytes, CPU delta, thermal zone, NIC-only bps

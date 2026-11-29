@@ -17,6 +17,7 @@ This keeps the NetPulse server small and avoids shipping code for hardware the c
 | `unifi/` | UniFi controller REST API, read-only | Gateways, switches and APs of one site: FDB ports and uplink attachments, wireless clients, ARP identities and gateway uptime |
 | `keenetic/` | KeeneticOS local RCI HTTP API, read-only | A whole KeeneticOS mesh (controller + extenders): per-unit system, firmware and backhaul state, wired clients from the hotspot FDB, wireless clients with band and signal, the mesh tree from member backhaul reports, ARP/DHCP identities |
 | `fn/` | Switch web JSON backend (`/cgi/get.cgi?cmd=...`) plus its SSH CLI | Realtek RTL930x SDK managed switches (FN SWITCH 8 PRO and siblings): CPU load, port speeds, octet counters, FDB, LLDP neighbors, model, firmware, uptime; fan temperature and memory bytes from the CLI |
+| `rke2/` | kube-apiserver and local kubelet over HTTPS, host `/proc` and `/sys` | RKE2/K3s node: system section and per-interface counters from the host, workload census with stable pod UIDs in the proposed `data.workloads` section, kubelet as the control-plane-outage fallback |
 
 All integrations are read-only: they read router data and do not change
 configuration or install or upgrade firmware.

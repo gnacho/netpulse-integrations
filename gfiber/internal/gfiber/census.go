@@ -49,8 +49,8 @@ type CensusRow struct {
 
 // censusClient talks to the router-local ubus bus.
 type censusClient struct {
-	base   string // e.g. https://192.168.1.1
-	http   *http.Client
+	base string // e.g. https://192.168.1.1
+	http *http.Client
 }
 
 func newCensusClient(base string, fallback *http.Client) *censusClient {
@@ -150,6 +150,12 @@ func (c *censusClient) topology(ctx context.Context) ([]CensusRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.topologyWith(ctx, sid)
+}
+
+// topologyWith dumps the census on an existing session (status() batches
+// the cycle's bus reads over a single login).
+func (c *censusClient) topologyWith(ctx context.Context, sid string) ([]CensusRow, error) {
 	payload, err := c.ubusCall(ctx, sid, "data_repo.webinfo", "get_topology", map[string]any{})
 	if err != nil {
 		return nil, err

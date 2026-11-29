@@ -1,5 +1,25 @@
 # Changelog — gfiber
 
+## 0.4.0
+
+- WAN truth on the gateway row: public IPv4 (`data.wan.ip`, the server's
+  overview publicIp) plus the fiber jack's negotiated link speed
+  (labelled `data.fdb.ports` entry, agent speed format — `eth2 "WAN"
+  "2.5 Gbps"`), read from `data_repo.webinfo.devices` + `network.topology`
+  over the ANONYMOUS bus session — no router password (the privileged
+  `network.interface dump` the SPA uses stays denied). All three bus
+  reads share one session mint per cycle; any WAN probe failure omits
+  the sections rather than faking a down.
+- WAN IPv6 is journalled each cycle (`gfiber: box WAN …`); the contract
+  has no WAN IPv6 field yet — proposed upstream.
+
+## 0.3.0
+
+- Router-local client census: `data_repo.webinfo.get_topology` over
+  `/ubus` with an anonymous session names each client's `upstreamId`, so
+  client→unit attribution comes from the router itself; the static
+  `GFIBER_EXTENDER_CLIENTS` map is the fallback (see README).
+
 ## 0.2.0
 
 - Mesh extenders are modeled as fleet rows (slug `gfiber-<nickname>`), with

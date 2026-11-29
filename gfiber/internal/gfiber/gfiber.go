@@ -215,13 +215,13 @@ type extenderEntry struct {
 // "gfiber-" + nickname (lowercased, spaces to dashes); the delivery token for
 // each slug is supplied by the caller (one agent token per row on the server).
 type Unit struct {
-	Slug     string
-	Nickname string
-	MAC      string
-	Backhaul string   // "wifi" | "cable" | "" (unknown)
-	Clients  []string // attributed client MACs, uppercase (census, else operator config)
-	FromCensus bool   // Clients came from the router-local census, not the static map
-	Payload  probe.PayloadData
+	Slug       string
+	Nickname   string
+	MAC        string
+	Backhaul   string   // "wifi" | "cable" | "" (unknown)
+	Clients    []string // attributed client MACs, uppercase (census, else operator config)
+	FromCensus bool     // Clients came from the router-local census, not the static map
+	Payload    probe.PayloadData
 }
 
 // Units returns the extender rows from the most recent successful Poll
@@ -514,24 +514,32 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	} else {
 		applyDeviceTopology(data, &tp)
 	}
+	// Router-local bus: one anonymous session, the client census AND the
+	// WAN truth (addresses + jack link speed). Best-effort per section —
+	// a dead or denied bus falls the unit rows back to the static map and
+	// leaves the wan/ports sections absent, and the cloud push stands on
+	// its own either way.
+	var censusRows []CensusRow
+	if p.census != nil {
+		bs := p.census.status(ctx)
+		if bs.err != nil {
+			p.log.Warn("gfiber: router-local census unavailable, extender attribution falls back to static map", "err", bs.err)
+		} else {
+			censusRows = bs.rows
+			p.log.Debug("gfiber: router-local census", "rows", len(bs.rows))
+		}
+		if bs.wanErr != nil {
+			p.log.Warn("gfiber: router-local WAN unavailable", "err", bs.wanErr)
+		} else if bs.wan != nil {
+			applyWan(data, bs.wan)
+			p.log.Info("gfiber: box WAN", "ipv4", bs.wan.IPv4, "mask", netmaskCIDR(bs.wan.IPv4Net),
+				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan))
+		}
+	}
 	var et extenderTopoResp
 	if err := p.get(ctx, "network-mgt/v2/portal/api/v1/getextenderstopology", &et); err != nil {
 		p.log.Warn("gfiber: extender roster unavailable", "err", err)
 	} else {
-		// Router-local census: the authoritative client→unit attribution
-		// (upstreamId per associated client). Best-effort — a dead or
-		// denied bus falls the unit rows back to the static map, and the
-		// cloud push stands on its own either way.
-		var censusRows []CensusRow
-		if p.census != nil {
-			rows, cerr := p.census.topology(ctx)
-			if cerr != nil {
-				p.log.Warn("gfiber: router-local census unavailable, extender attribution falls back to static map", "err", cerr)
-			} else {
-				censusRows = rows
-				p.log.Debug("gfiber: router-local census", "rows", len(rows))
-			}
-		}
 		p.lastCensus = nil
 		for _, r := range censusRows {
 			if r.Upstream == "" || r.IsUnitSelf {

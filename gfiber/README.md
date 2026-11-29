@@ -80,6 +80,24 @@ nodes). A dead or disabled bus silently reverts to the static map —
 the cloud push never depends on it. A mapped client MISSING from the
 census (device off) is visible absence: free liveness signal.
 
+## WAN truth & jack link speed (same anonymous session)
+
+The portal Internet section's numbers — public WAN IPv4/IPv6 and the fiber
+jack's negotiated speed — ride the box bus too, WITHOUT a router password:
+`data_repo.webinfo.devices` names the `wan` interface and its addresses,
+and `network.topology` carries each unit's per-interface media and speed
+(the router's own ETHER row, joined by the router address, is the jack).
+The privileged `network.interface dump` the SPA itself uses stays denied
+to the anonymous session (-32002) — the two webinfo objects are the
+granted lane, and all three reads share ONE session mint per cycle (the
+bus 500s under probe bursts). Mapping: `data.wan.{ip,device,port}` (the
+server's overview publicIp) and labelled `data.fdb.ports` entries carrying
+`up` + `speed` in agent format (`eth2 → "WAN" "2.5 Gbps"`). The IPv6 has
+no view field in the contract yet — it is journalled each cycle
+(`gfiber: box WAN ipv4=… mask=… ipv6=… jack=…`) and proposed upstream.
+Any WAN probe failure omits both sections (nil = no new data), never a
+false "down".
+
 ## Build & test
 
 ```console

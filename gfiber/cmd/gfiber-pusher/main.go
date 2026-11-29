@@ -17,7 +17,7 @@ import (
 	"github.com/gnacho/netpulse/agent/probe"
 )
 
-var Version = "0.3.0"
+var Version = "0.4.0"
 
 func run(ctx context.Context) error {
 	cfg, err := pusher.ConfigFromEnv("gfiber-pusher", Version)

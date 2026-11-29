@@ -246,6 +246,43 @@ func (c *client) api(ctx context.Context, area, form string, reqPayload, target 
 	return nil
 }
 
+// apiRaw issues one encrypted /admin/<area> call and returns the decrypted
+// plaintext without unmarshalling. The request payload is raw JSON ("{}" for
+// no fields). It is the escape hatch for exploring endpoints whose shape is
+// not yet declared in a struct.
+func (c *client) apiRaw(ctx context.Context, area, form, reqJSON string) (string, error) {
+	data, err := aesEncryptB64(c.key, c.iv, reqJSON)
+	if err != nil {
+		return "", err
+	}
+	sig := "k=" + c.key + "&i=" + c.iv + "&s=" + strconv.Itoa(c.seq+len(data))
+	var signParts []string
+	for i := 0; i < len(sig); i += 53 {
+		end := i + 53
+		if end > len(sig) {
+			end = len(sig)
+		}
+		part, err := rsaEncrypt(sig[i:end], c.nn, c.ee)
+		if err != nil {
+			return "", err
+		}
+		signParts = append(signParts, part)
+	}
+	url := fmt.Sprintf("%s/admin/%s?form=%s&id=%s", c.base, area, form, c.id)
+	body, status, err := rawPost(ctx, c.hc, c.base, url, "sign="+strings.Join(signParts, "")+"&data="+data)
+	if err != nil {
+		return "", err
+	}
+	if status == http.StatusUnauthorized {
+		return "", &AuthenticationError{"deco: session rejected by " + c.base}
+	}
+	plain, err := decryptBody(c.key, c.iv, body)
+	if err != nil {
+		return "", fmt.Errorf("deco: %s.%s: %v (device reply: %q)", area, form, err, truncate(body))
+	}
+	return plain, nil
+}
+
 // decryptBody turns a device reply into plaintext. The GDPR layer answers
 // base64(AES-CBC(JSON)); a build that skips it answers plain JSON. Both are
 // accepted. Anything else is an error carrying the device's raw text.

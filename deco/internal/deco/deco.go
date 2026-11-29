@@ -132,7 +132,21 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 		wan = &wvr.Result
 	}
 
-	return buildPayload(units, clients, wl, wan), nil
+	// performance is the only vitals source the portal exposes: mesh-wide
+	// CPU and memory utilisation, polled every 5 s by the web UI itself.
+	// This build answers only with the full read body (operation + device_mac);
+	// the device_mac-only body the other sections accept is refused here.
+	var perf *performance
+	var pr performanceResp
+	if err := c.api(ctx, "network", "performance", readOnly(), &pr); err != nil {
+		p.logger.Warn("deco performance unavailable", "error", err)
+	} else if pr.ErrorCode != 0 {
+		p.logger.Warn("deco performance refused", "error_code", pr.ErrorCode)
+	} else {
+		perf = &pr.Result
+	}
+
+	return buildPayload(units, clients, wl, wan, perf), nil
 }
 
 // baseURL resolves the configured host into the https base URL. The Deco
@@ -154,3 +168,9 @@ func (p *Poller) baseURL() (string, error) {
 // endpoints. device_mac selects the unit in a multi-pack mesh; "default"
 // resolves to the master, which is the one that answers for the whole mesh.
 func readOp() map[string]string { return map[string]string{"device_mac": "default"} }
+
+// readOnly is the fuller read body network.performance requires: this build
+// refuses the device_mac-only body every other section accepts.
+func readOnly() map[string]string {
+	return map[string]string{"operation": "read", "device_mac": "default"}
+}

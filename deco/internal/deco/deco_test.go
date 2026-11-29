@@ -183,10 +183,36 @@ func TestBuildPayload(t *testing.T) {
 	wan.Wan.DialType = "dynamic_ip"
 	wan.Wan.IPInfo = ipInfo{IP: "203.0.113.10", Gateway: "198.51.100.1", DNS1: "1.1.1.1", DNS2: "8.8.8.8"}
 
-	data := buildPayload([]unit{master, slave}, []meshClient{client}, wl, wan)
+	cpu31, mem58 := "0.31", "0.58"
+	perf := &performance{CPUUsage: &cpu31, MemUsage: &mem58}
+
+	data := buildPayload([]unit{master, slave}, []meshClient{client}, wl, wan, perf)
 
 	if data.System == nil || data.System.Board == nil {
 		t.Fatal("missing system/board")
+	}
+	// Vitals: Deco's 0-1 fractions must land as CPU=31 % and the memory
+	// encoding (total=100, used=58, available=42) the server's memUsagePct
+	// turns back into 58 %.
+	if data.System.CPU == nil || *data.System.CPU != 31 {
+		t.Errorf("cpu = %v, want 31", data.System.CPU)
+	}
+	if data.System.SysInfo == nil {
+		t.Fatal("missing SysInfo for memory")
+	}
+	m := data.System.SysInfo.Memory
+	if m.Total != 100 || m.Used != 58 || m.Available != 42 {
+		t.Errorf("memory = %+v, want total=100 used=58 available=42", m)
+	}
+	// Out-of-range and malformed fractions must degrade to "no measurement"
+	// instead of a bogus 0 %.
+	for _, in := range []string{"1.7", "abc"} {
+		if pct, ok := fracPct(&in); ok || pct != 0 {
+			t.Errorf("fracPct(%q) = %d,%v, want 0,false", in, pct, ok)
+		}
+	}
+	if _, ok := fracPct(nil); ok {
+		t.Error("fracPct(nil) accepted")
 	}
 	if got := data.System.Board.Model; got != "Deco S7" {
 		t.Errorf("model = %q, want %q", got, "Deco S7")
@@ -406,6 +432,10 @@ func TestPollAgainstMockDeco(t *testing.T) {
 			},
 			"lan": map[string]any{"ip_info": map[string]any{"ip": "192.168.1.1"}},
 		},
+		"network/performance": map[string]any{
+			"cpu_usage": "0.31",
+			"mem_usage": "0.58",
+		},
 	}
 
 	mock, err := newMockDeco(password, results)
@@ -438,6 +468,15 @@ func TestPollAgainstMockDeco(t *testing.T) {
 	}
 	if data.Wan == nil || data.Wan.IP != "203.0.113.10" {
 		t.Errorf("wan wrong: %+v", data.Wan)
+	}
+	if data.System.CPU == nil || *data.System.CPU != 31 {
+		t.Errorf("cpu = %v, want 31 (from fraction 0.31)", data.System.CPU)
+	}
+	if data.System.SysInfo == nil {
+		t.Fatal("missing SysInfo")
+	}
+	if m := data.System.SysInfo.Memory; m.Total != 100 || m.Used != 58 || m.Available != 42 {
+		t.Errorf("memory = %+v, want total=100 used=58 available=42", m)
 	}
 }
 

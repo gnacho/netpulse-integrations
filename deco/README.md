@@ -9,8 +9,8 @@ issues a configuration change.
 ## How it works
 
 Each poll logs in fresh (the device drops idle sessions, so holding a cookie
-across cycles is more fragile than a six-request handshake) and then reads four
-sections:
+across cycles is more fragile than a six-request handshake) and then reads
+five sections:
 
 | Deco endpoint         | Area / form          | Feeds the payload                          | Required |
 |-----------------------|----------------------|--------------------------------------------|----------|
@@ -18,12 +18,24 @@ sections:
 | Connected LAN clients | `client/client_list` | ARP, DHCP leases, per-client signal/band   | no       |
 | Wi-Fi SSID profiles   | `wireless/wlan`      | radio names, channels, client counts       | no       |
 | Uplink                | `network/wan_ipv4`   | WAN proto / IP / gateway / DNS             | no       |
+| CPU / memory          | `network/performance`| system vitals (see below)                  | no       |
 
 Only the mesh inventory is required: without it there is nothing to identify
-the router. The other three degrade gracefully — if the firmware rejects one
-(the `performance` and `firmware_status` calls, for instance, are refused by
-some builds) that section simply is not populated and the rest of the poll
-still succeeds.
+the router. The other four degrade gracefully — if the firmware rejects one
+(that build refuses the call, or returns an error code) that section simply is
+not populated and the rest of the poll still succeeds.
+
+### Vitals (CPU and memory)
+
+`network/performance` is the only vitals source the web portal exposes, and
+it answers for the whole mesh: the CPU and memory utilisation are reported
+as 0–1 fractions (`"cpu_usage": "0.31"`) and per-unit queries return the
+same mesh-wide values. The poller maps the CPU fraction straight to the
+payload's percentage. For memory the contract carries byte counts, so the
+fraction is encoded as `total = 100`, `used = fraction`,
+`available = 100 − fraction`: NetPulse's `memUsagePct()` then recovers
+exactly the percentage the Deco UI shows (the displayed byte magnitudes are
+nominal, the percentage is the real measurement).
 
 ### Login handshake
 
@@ -64,9 +76,13 @@ Treat the numbers as "strong / fair / weak", not as a measurement.
 - The Wi-Fi passphrase. The `wlan` sections return the base64-encoded
   password, but no Go struct declares that field, so it can never reach the
   payload, the logs or the server.
-- Per-unit per-second throughput and the firmware-upgrade state. Some Deco
-  builds reject those endpoints outright, and neither maps cleanly onto the
-  neutral payload, so the poller does not request them.
+- WAN throughput. An exhaustive scan of the portal's endpoints found no byte
+  counters anywhere (the `network/internet` call reports dial status only),
+  so the payload's per-second RX/TX fields stay null: NetPulse shows no
+  traffic graph for a Deco.
+- Per-unit vitals and the firmware-upgrade state. The firmware answers
+  CPU/memory for the mesh as a whole and refuses `firmware_status` outright,
+  so the poller does not request them.
 
 ## Building
 

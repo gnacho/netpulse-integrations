@@ -2,6 +2,8 @@ package deco
 
 import (
 	"encoding/base64"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/gnacho/netpulse/agent/probe"
@@ -168,7 +170,7 @@ func protoName(dial string) string {
 // buildPayload assembles the neutral payload from the sections that the
 // firmware answers. units is required (the mesh identity); the rest are
 // optional and each degrades to "section absent" when empty.
-func buildPayload(units []unit, clients []meshClient, wl *wlan, wan *wanV4) *probe.PayloadData {
+func buildPayload(units []unit, clients []meshClient, wl *wlan, wan *wanV4, perf *performance) *probe.PayloadData {
 	data := &probe.PayloadData{}
 
 	// --- System: the mesh is one logical router; the master unit is its
@@ -226,6 +228,28 @@ func buildPayload(units []unit, clients []meshClient, wl *wlan, wan *wanV4) *pro
 			}
 		}
 		sys.Backhaul = backhaul
+	}
+	// Vitals: network.performance answers the whole mesh's CPU and memory
+	// utilisation as 0-1 fractions (the firmware refuses per-unit queries).
+	if perf != nil {
+		if pct, ok := fracPct(perf.CPUUsage); ok {
+			sys.CPU = &pct
+		}
+		if pct, ok := fracPct(perf.MemUsage); ok {
+			// Deco reports only the used fraction, never an absolute byte
+			// count. Encode the fraction into the contract's byte fields as
+			// total=100, used=fraction, available=100-fraction: the server's
+			// memUsagePct() then recovers exactly that percentage (its
+			// used-processes path wins, and the 100 % edge case falls through
+			// to available=0 → used=total). The byte magnitudes are nominal;
+			// the percentage is the real measurement.
+			if sys.SysInfo == nil {
+				sys.SysInfo = &probe.SysInfo{}
+			}
+			sys.SysInfo.Memory.Total = 100
+			sys.SysInfo.Memory.Used = float64(pct)
+			sys.SysInfo.Memory.Available = 100 - float64(pct)
+		}
 	}
 	data.System = sys
 
@@ -387,4 +411,31 @@ type wlanResp struct {
 type wanV4Resp struct {
 	ErrorCode int   `json:"error_code"`
 	Result    wanV4 `json:"result"`
+}
+
+// performance is the mesh-wide CPU/memory utilisation (network.performance).
+// The firmware answers the fractions as strings ("0.31") even though the
+// portal JavaScript treats them as numbers, so the fields are *string.
+type performance struct {
+	CPUUsage *string `json:"cpu_usage"`
+	MemUsage *string `json:"mem_usage"`
+}
+
+type performanceResp struct {
+	ErrorCode int         `json:"error_code"`
+	Result    performance `json:"result"`
+}
+
+// fracPct turns one of the Deco 0-1 fraction strings into a rounded 0-100
+// percentage. The second return is false when the field is absent, not
+// numeric or out of range; the caller treats that as "no measurement".
+func fracPct(s *string) (int, bool) {
+	if s == nil {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(strings.TrimSpace(*s), 64)
+	if err != nil || v < 0 || v > 1 {
+		return 0, false
+	}
+	return int(math.Round(v * 100)), true
 }

@@ -37,7 +37,7 @@ func fixtureServer(t *testing.T) *httptest.Server {
 func TestPollOverviewFixture(t *testing.T) {
 	srv := fixtureServer(t)
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL})
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL})
 	data, err := p.Poll(context.Background())
 	if err != nil {
 		t.Fatalf("Poll: %v", err)
@@ -95,7 +95,7 @@ func TestUnauthorizedIsSessionExpired(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL})
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL})
 	if _, err := p.Poll(context.Background()); err == nil || !strings.Contains(err.Error(), "session expired") {
 		t.Fatalf("want session-expired error, got %v", err)
 	}
@@ -116,7 +116,7 @@ func TestCookieRotationPersists(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL, CookieFile: file})
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL, CookieFile: file})
 	var out map[string]any
 	if err := p.get(context.Background(), "x/get", &out); err != nil {
 		t.Fatalf("get: %v", err)
@@ -144,7 +144,7 @@ func TestExpiredResponseDoesNotRotateJar(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL, CookieFile: file})
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL, CookieFile: file})
 	var out map[string]any
 	if err := p.get(context.Background(), "x/get", &out); err == nil {
 		t.Fatal("401 must error")
@@ -158,7 +158,7 @@ func TestExpiredResponseDoesNotRotateJar(t *testing.T) {
 func TestExtenderRosterBecomesRows(t *testing.T) {
 	srv := fixtureServer(t)
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL})
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL})
 	if _, err := p.Poll(context.Background()); err != nil {
 		t.Fatalf("Poll: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestExtenderRosterBecomesRows(t *testing.T) {
 func TestExtenderClientAttribution(t *testing.T) {
 	srv := fixtureServer(t)
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL, ExtenderClients: map[string][]string{
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL, ExtenderClients: map[string][]string{
 		"gfiber-kitchen":  {"24:4b:fe:5d:1c:25", "00:17:88:75:8B:7C"}, // lowercase survives normalization
 		"gfiber-upstairs": {"BC:89:C1:DB:B3:00"},
 		"gfiber-ghost":    {"30:52:53:03:A6:C0"}, // slug not in the roster: no claim, stays "lan"
@@ -225,6 +225,95 @@ func TestExtenderClientAttribution(t *testing.T) {
 				t.Errorf("upstairs row FDB: %+v", u.Payload.FDB)
 			}
 		}
+	}
+}
+
+// TestCensusAttribution proves the router-local census is the primary
+// client→unit attribution source (t_bef62e67): unit rows carry their full
+// census client set (FDB + band hints + signal map), the gateway FDB moves
+// only WIRED clients to extender ports, and the static map stays unused
+// while the census answers.
+func TestCensusAttribution(t *testing.T) {
+	census := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ubus" {
+			w.WriteHeader(404)
+			return
+		}
+		var req struct {
+			Params []any `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		object, _ := req.Params[1].(string)
+		method, _ := req.Params[2].(string)
+		w.Header().Set("Content-Type", "application/json")
+		switch object + "." + method {
+		case "session.login":
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":[0,{"ubus_rpc_session":"cafe0000cafe0000cafe0000cafe0000","timeout":300}]}`))
+		case "data_repo.webinfo.get_topology":
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":[0,{"results":[
+				{"macAddress":"aa:00:00:00:00:01","type":"Device","upstreamId":"00:bc:2f:1d:db:80","connections":[{"type":"Wireless","wireless":{"radio":"2.4GHz","ssid":"Xavier2","rssi":-60}}]},
+				{"macAddress":"aa:00:00:00:00:02","type":"Device","upstreamId":"00:bc:2f:1d:db:80","connections":[{"type":"Wireless","wireless":{"radio":"5GHz","ssid":"Xavier2","rssi":-50}}]},
+				{"macAddress":"00:17:88:75:8b:7c","type":"hub","upstreamId":"00:bc:2f:1d:db:80","connections":[{"type":"Ethernet"}]},
+				{"macAddress":"bb:00:00:00:00:01","type":"computer","upstreamId":"00:bc:2f:1d:e1:c0","connections":[{"type":"Ethernet"}]},
+				{"macAddress":"30:52:53:03:a6:c0","type":"computer","upstreamId":"00:bc:2f:1d:e1:c0","connections":[{"type":"Ethernet"}]},
+				{"macAddress":"cc:00:00:00:00:01","type":"phone","upstreamId":"00:bc:2f:a3:a0:a0","connections":[{"type":"Wireless","wireless":{"radio":"6GHz","ssid":"Xavier2","rssi":-40}}]},
+				{"macAddress":"dd:00:00:00:00:01","type":"Device","upstreamId":"","connections":[{"type":"Wireless"}]},
+				{"macAddress":"00:bc:2f:1d:db:80","type":"Extender","upstreamId":"00:bc:2f:a3:a0:a0","connections":[{"type":"Wireless"}]},
+				{"macAddress":"00:bc:2f:a3:a0:a0","type":"Router","upstreamId":"","connections":[{"type":"Ethernet"}]}
+			]}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Access denied"}}`))
+		}
+	}))
+	defer census.Close()
+
+	srv := fixtureServer(t)
+	defer srv.Close()
+	// Static map deliberately WRONG (claims census overrides): census wins.
+	p := New(Config{CensusURL: census.URL, BaseURL: srv.URL, ExtenderClients: map[string][]string{
+		"gfiber-kitchen": {"de:ad:be:ef:00:01"},
+	}})
+	data, err := p.Poll(context.Background())
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	units := map[string]Unit{}
+	for _, u := range p.Units() {
+		units[u.Slug] = u
+	}
+	k, up := units["gfiber-kitchen"], units["gfiber-upstairs"]
+	if !k.FromCensus || !up.FromCensus {
+		t.Fatalf("units must be census-attributed: %+v %+v", k.FromCensus, up.FromCensus)
+	}
+	if len(k.Clients) != 3 || len(up.Clients) != 2 {
+		t.Fatalf("census client counts: kitchen=%d upstairs=%d", len(k.Clients), len(up.Clients))
+	}
+	if k.Payload.Wireless == nil || len(k.Payload.Wireless.Clients) != 2 {
+		t.Errorf("kitchen wireless signal map: %+v", k.Payload.Wireless)
+	} else if wc := k.Payload.Wireless.Clients["AA:00:00:00:00:01"]; wc.SignalDbm != -60 || wc.Band != "2.4 GHz" || wc.SSID != "Xavier2" {
+		t.Errorf("kitchen station decode: %+v", wc)
+	}
+	if k.Payload.FDB == nil || k.Payload.FDB.WirelessSide["AA:00:00:00:00:02"] != "5 GHz" {
+		t.Errorf("kitchen FDB band hints: %+v", k.Payload.FDB)
+	}
+	if k.Payload.FDB.MACs["00:17:88:75:8B:7C"] != "lan" {
+		t.Errorf("wired hub must ride the kitchen row FDB: %+v", k.Payload.FDB.MACs)
+	}
+	// Gateway row: WIRED clients behind a unit move to ext ports; the
+	// census's wired MAC absent from the cloud census (bb:..) stays put.
+	if got := data.FDB.MACs["00:17:88:75:8B:7C"]; got != "ext-kitchen" {
+		t.Errorf("gateway FDB Hue hub: want ext-kitchen got %q", got)
+	}
+	if got := data.FDB.MACs["30:52:53:03:A6:C0"]; got != "ext-upstairs" {
+		t.Errorf("gateway FDB jetkvm: want ext-upstairs got %q", got)
+	}
+	if got := data.FDB.MACs["de:ad:be:ef:00:01"]; got == "ext-kitchen" {
+		t.Errorf("static map must not claim units while the census rules")
+	}
+	// Census rows whose upstream is the router itself stay "lan" on the
+	// gateway row (they are not behind any extender).
+	if got := data.FDB.MACs["cc:00:00:00:00:01"]; got != "" && got != "lan" {
+		t.Errorf("router-direct client must not move to an ext port: %q", got)
 	}
 }
 
@@ -291,7 +380,7 @@ func TestSessionPingSlidesJar(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL, CookieFile: file, SessionPingURL: srv.URL + "/account"})
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL, CookieFile: file, SessionPingURL: srv.URL + "/account"})
 	if _, err := p.Poll(context.Background()); err != nil {
 		t.Fatalf("Poll: %v", err)
 	}
@@ -328,7 +417,7 @@ func TestSessionPingFailureNeverPoisonsJar(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	p := New(Config{BaseURL: srv.URL, CookieFile: file, SessionPingURL: srv.URL + "/account"})
+	p := New(Config{CensusURL: "off", BaseURL: srv.URL, CookieFile: file, SessionPingURL: srv.URL + "/account"})
 	if _, err := p.Poll(context.Background()); err == nil || !strings.Contains(err.Error(), "session expired") {
 		t.Fatalf("want session-expired error, got %v", err)
 	}

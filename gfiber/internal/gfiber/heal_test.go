@@ -170,7 +170,7 @@ func newTestPoller(t *testing.T) *Poller {
 	t.Helper()
 	srv := fixtureServer(t)
 	t.Cleanup(srv.Close)
-	return New(Config{BaseURL: srv.URL})
+	return New(Config{CensusURL: "off", BaseURL: srv.URL})
 }
 
 func TestHealGuardsAndStandDown(t *testing.T) {

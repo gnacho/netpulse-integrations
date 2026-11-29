@@ -34,6 +34,7 @@ func run(ctx context.Context) error {
 		RouterMAC:       os.Getenv("GFIBER_ROUTER_MAC"),
 		ExtenderClients: parseClients(os.Getenv("GFIBER_EXTENDER_CLIENTS")),
 		SessionPingURL:  envOr("GFIBER_SESSION_PING_URL", "https://gfiber.com/account"),
+		CensusURL:       envOr("GFIBER_CENSUS_URL", "https://192.168.1.1"),
 	})
 
 	// Autoheal: a session death (401/403) triggers a headless Auth0 OTP

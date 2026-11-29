@@ -61,6 +61,24 @@ Optional overrides: `GFIBER_GMAIL_QUERY`, `GFIBER_LOGIN_URL`.
 | `NETPULSE_SERVER_FP` / `NETPULSE_CA_FILE` | self-signed / private-CA servers |
 | `GFIBER_COOKIE_FILE` | **required**: session cookie header file, 0600 |
 | `GFIBER_BASE_URL` | optional override (default `https://gfiber.com/account/api`) |
+| `GFIBER_ROUTER_MAC` | gateway bridge MAC (gateway row identity); census rows whose upstream is this MAC are router-direct |
+| `GFIBER_EXTENDER_CLIENTS` | static wiring map `slug=MAC,MAC;slug=MAC`; fallback/override only — the router-local census rules while it answers |
+| `GFIBER_CENSUS_URL` | router LAN management root for the client census (default `https://192.168.1.1`; `none` disables — pure-cloud model, static map rules) |
+
+## Client→unit attribution (router-local census)
+
+The cloud census never says WHICH mesh unit carries a client. The
+gateway's own bus does: `data_repo.webinfo.get_topology` over `/ubus`
+answers one row per associated client with an `upstreamId` (wired rows
+included — behind a transparent dumb switch the upstream names the
+unit's LAN segment). The pusher logs into the bus anonymously (LAN
+policy, no router password), pulls the census every cycle, and rules
+extender attribution from it: unit rows push their full census client
+set (FDB + band hints + per-station RSSI/SSID map); the gateway FDB
+moves only WIRED behind-unit MACs to `ext-<unit>` ports (named dist
+nodes). A dead or disabled bus silently reverts to the static map —
+the cloud push never depends on it. A mapped client MISSING from the
+census (device off) is visible absence: free liveness signal.
 
 ## Build & test
 

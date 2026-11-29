@@ -529,6 +529,7 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 				p.log.Warn("gfiber: router-local census unavailable, extender attribution falls back to static map", "err", cerr)
 			} else {
 				censusRows = rows
+				p.log.Debug("gfiber: router-local census", "rows", len(rows))
 			}
 		}
 		p.lastCensus = nil

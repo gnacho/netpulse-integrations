@@ -1,34 +1,40 @@
-# Changelog — gfiber
+# Changelog - gfiber
 
 ## 0.5.0
 
 - The mesh row-up (atlas batch 2): `network.topology` is now decoded for
   ALL units (keys are unit MACs on fw 1.1.6), so the gateway and both
   extender rows carry per-unit `fdb.ports` (ETHER jacks, negotiated
-  speeds), `wireless.ownBssids` (radio vaps) and `system.ifaceMacs` —
+  speeds), `wireless.ownBssids` (radio vaps) and `system.ifaceMacs` -
   still one bus call, no extra fleet rows.
 - `data_repo.webinfo.wireless` over the same session fills the gateway
   row's `wireless.radios`: enabled+up bands with census-derived client
   counts. SSID/up/guest state has no contract slot (see ATLAS §4), so
   every radio is journalled (`gfiber: box radios`).
-- Free decodes on the census we already read: per-client global IPv6 rides
-  the gateway ARP (#2109 accepts v6); device `type` taxonomy,
+- Free decodes on the census we already read: per-client global IPv6 is
+  decoded and the v6-only population journalled; device `type` taxonomy,
   PHY-rate→Wi-Fi-generation and association epoch are decoded and
   summarised each cycle (`gfiber: census free decodes …`) pending contract
-  slots (category, protocol, uptime — named in ATLAS §4, not faked).
+  slots (category, protocol, uptime - named in ATLAS §4, not faked).
+- Review round (gnacho/netpulse-integrations#98): the census v6-only gap
+  is journalled (`clients_v6only`) instead of pushed into the gateway ARP -
+  the server assigns `Device.IP` straight from that map with no To4 guard
+  and IPv6 has no contract slot yet; the Gmail grant's mailbox-wide read
+  scope and the Testing-mode 7-day refresh-token expiry are documented in
+  the README.
 
 ## 0.4.0
 
 - WAN truth on the gateway row: public IPv4 (`data.wan.ip`, the server's
   overview publicIp) plus the fiber jack's negotiated link speed
-  (labelled `data.fdb.ports` entry, agent speed format — `eth2 "WAN"
+  (labelled `data.fdb.ports` entry, agent speed format - `eth2 "WAN"
   "2.5 Gbps"`), read from `data_repo.webinfo.devices` + `network.topology`
-  over the ANONYMOUS bus session — no router password (the privileged
+  over the ANONYMOUS bus session - no router password (the privileged
   `network.interface dump` the SPA uses stays denied). All three bus
   reads share one session mint per cycle; any WAN probe failure omits
   the sections rather than faking a down.
 - WAN IPv6 is journalled each cycle (`gfiber: box WAN …`); the contract
-  has no WAN IPv6 field yet — proposed upstream.
+  has no WAN IPv6 field yet - proposed upstream.
 
 ## 0.3.0
 
@@ -45,7 +51,7 @@
 - Cookie write-back: `Set-Cookie` on 2xx responses is persisted to the
   session file (temp+rename, 0600); a 401 never overwrites the jar.
 - Session ping: the portal's JSON RPCs carry no `Set-Cookie` at all (live
-  measurement) — only the SPA document re-mints the `__session__` pair with
+  measurement) - only the SPA document re-mints the `__session__` pair with
   a fresh 24 h Max-Age on every load. The poller now HEADs that document
   once per cycle (`GFIBER_SESSION_PING_URL`, default
   `https://gfiber.com/account`, `none` disables) and persists the rotation,

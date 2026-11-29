@@ -2,7 +2,7 @@
 // instead of waiting for a human to relay an e-mail code.
 //
 // The walk below was proven with curl (2026-11-27) against the live Auth0
-// Universal Login for signin.gfiber.com — plain POSTs, no JS challenge:
+// Universal Login for signin.gfiber.com - plain POSTs, no JS challenge:
 //
 //	GET  gfiber.com/account/auth/login?returnTo=/account/   307 -> /authorize (fresh PKCE+state)
 //	GET  signin.gfiber.com/authorize?...                     302 -> /u/login/identifier?state=
@@ -223,7 +223,7 @@ func (a *Auth0) awaitCode(ctx context.Context, client *http.Client, chalURL, sta
 				}
 				a.log.Warn("gfiber: code resend failed", "err", rerr)
 			}
-			// Report the window actually waited — the resend-at-tick path
+			// Report the window actually waited - the resend-at-tick path
 			// times out at PollMax, not after two full windows.
 			waited := time.Since(sendAt).Truncate(time.Second)
 			if lastErr != nil {

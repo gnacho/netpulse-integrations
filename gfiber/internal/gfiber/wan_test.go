@@ -10,7 +10,7 @@ import (
 
 // Live-shaped box-bus fixtures (measured 2026-11-29 against 192.168.1.1):
 // data_repo.webinfo.devices carries the public addresses on the wan object,
-// and network.topology — keyed by UNIT MAC since firmware 1.1.6 — names the
+// and network.topology - keyed by UNIT MAC since firmware 1.1.6 - names the
 // jack, every BSSID and per-unit addresses on each mesh row.
 const wanDevicesJSON = `{"lan":{"up":true,"ipv4-address":[{"address":"192.168.1.1","mask":24}],
 	"ipv6-address":[{"address":"fd00::1","mask":60}]},"wan":{"up":true,
@@ -109,7 +109,7 @@ func TestWanFromBoxBus(t *testing.T) {
 }
 
 // TestWanFailureOmitsSections: a denied or broken WAN read leaves the wan
-// and ports sections absent (nil = probe failed — the server keeps the last
+// and ports sections absent (nil = probe failed - the server keeps the last
 // good values and never reads it as "down"), and the census still rules.
 func TestWanFailureOmitsSections(t *testing.T) {
 	bus := fakeBus(t, map[string]bool{"data_repo.webinfo.devices": true})

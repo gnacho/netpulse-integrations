@@ -359,7 +359,7 @@ func TestCookieFileFormatTolerance(t *testing.T) {
 // The JSON RPCs never re-issue the session pair; only the SPA document
 // does (measured on the live portal). The per-poll ping must therefore
 // rotate the jar AND the RPCs that follow it must ride the rotated value
-// within the same cycle — all while the file stays a raw Cookie header.
+// within the same cycle - all while the file stays a raw Cookie header.
 func TestSessionPingSlidesJar(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "cookies")

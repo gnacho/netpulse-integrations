@@ -5,15 +5,15 @@
 // call (-32002 Access denied, measured 2026-11-29). The same facts ride two
 // objects the anonymous session IS granted: data_repo.webinfo.devices names
 // the wan interface and its addresses, and network.topology carries each
-// unit's per-interface link state — the router's own ETHER row is the fiber
+// unit's per-interface link state - the router's own ETHER row is the fiber
 // jack, and its speed is what the portal's Internet section shows.
 //
 // network.topology is keyed by UNIT MAC and covers the whole mesh: one call
 // yields the gateway's jacks plus every extender's ports, BSSIDs and per-unit
-// IPv6 (t_690b555c) — no extra RPC. data_repo.webinfo.wireless adds the
+// IPv6 (t_690b555c) - no extra RPC. data_repo.webinfo.wireless adds the
 // gateway's radios (band/ssid/up) on the same session.
 //
-// All reads ride the census session: one login per cycle, four calls total —
+// All reads ride the census session: one login per cycle, four calls total -
 // the bus answers slowly and 500s under probe bursts, so no extra mint and a
 // small gap between calls.
 package gfiber
@@ -49,7 +49,7 @@ type WanStatus struct {
 
 	// Jacks are every Ethernet interface the router reports, in ifname
 	// order. Jack is the WAN-carrying jack: set only when exactly one
-	// interface is up with speed > 0 (the fiber appliance has one — the
+	// interface is up with speed > 0 (the fiber appliance has one - the
 	// ONT drop). Ambiguity leaves it nil rather than guessing.
 	Jacks []EthJack
 	Jack  *EthJack
@@ -57,7 +57,7 @@ type WanStatus struct {
 	// Mesh is the whole network.topology payload decoded by unit MAC
 	// (uppercase keys): all fleet units, not just the gateway. It is the
 	// source the unit rows are decorated from (ports, BSSIDs, iface MACs,
-	// per-unit v6) — decoded once per cycle from the same call that
+	// per-unit v6) - decoded once per cycle from the same call that
 	// yields the jacks.
 	Mesh map[string]*MeshUnit
 }
@@ -73,7 +73,7 @@ type MeshUnit struct {
 	Jacks    []EthJack        // ETHER interfaces, ifname order
 	Bssids   []probe.OwnBSSID // WLAN interfaces (Iface label + band)
 	// BandMACs maps band -> the unit's BSSID MACs on that band (primary,
-	// guest and mesh vaps — the atlas's phantom-client killer).
+	// guest and mesh vaps - the atlas's phantom-client killer).
 	BandMACs  map[string][]string
 	IfaceMACs []string // every info[].mac, sorted, deduped
 }
@@ -153,7 +153,7 @@ func (c *censusClient) wanWith(ctx context.Context, sid string) (*WanStatus, err
 	wan.Mesh = mesh
 
 	// The router's own row is the jack source: joined by unit MAC when
-	// configured (the honest key — the topology is keyed by MAC), else by
+	// configured (the honest key - the topology is keyed by MAC), else by
 	// the address we dial.
 	self := c.meshSelfRow(mesh)
 	if self == nil {
@@ -189,7 +189,7 @@ func (c *censusClient) meshSelfRow(mesh map[string]*MeshUnit) *MeshUnit {
 	return nil
 }
 
-// host is the router address the census client dials — also the address the
+// host is the router address the census client dials - also the address the
 // router's own row in network.topology carries (the honest join key).
 func (c *censusClient) host() string {
 	u, err := url.Parse(c.base)
@@ -238,7 +238,7 @@ func decodeWanDevices(raw json.RawMessage) (*WanStatus, error) {
 
 // topoDevice is one unit's row in network.topology: its addresses plus the
 // per-interface media, MAC and negotiated link speed. Radios report media
-// WLAN2G/WLAN5G/WLAN6G (firmware 1.1.6; older captures said IEEE80211 — the
+// WLAN2G/WLAN5G/WLAN6G (firmware 1.1.6; older captures said IEEE80211 - the
 // live shape wins, and anything that is not ETHER is not a jack). Speeds
 // arrive as decimal strings ("2500", "0") or are absent on radio rows.
 type topoDevice struct {
@@ -316,7 +316,7 @@ func unitExtrasFromMesh(mesh map[string]*MeshUnit, unitMAC string) *MeshUnit {
 
 // applyWan maps the box WAN truth onto the gateway payload. The addresses
 // fill the contract's wan section (the server's overview publicIp); the jack
-// rides fdb.ports, where the contract keeps per-port up/speed — the
+// rides fdb.ports, where the contract keeps per-port up/speed - the
 // WAN-carrying jack is labelled "WAN" the way an OpenWrt agent labels its
 // uplink port. A failed WAN probe leaves both sections absent, which the
 // server reads as "no new data", never as "down".
@@ -346,7 +346,7 @@ func applyWan(data *probe.PayloadData, w *WanStatus) {
 }
 
 // fmtLinkSpeed mirrors the server's fmtSpeedMbps (#847): Gbps with one
-// decimal when not a whole multiple (2500 → "2.5 Gbps"), Mbps otherwise —
+// decimal when not a whole multiple (2500 → "2.5 Gbps"), Mbps otherwise -
 // the pusher and the OpenWrt agent must put the same string on the wire.
 func fmtLinkSpeed(mbps int) string {
 	if mbps >= 1000 {
@@ -362,7 +362,7 @@ func fmtLinkSpeed(mbps int) string {
 // (20 → 255.255.240.0); the chairman reads masks that way off the portal.
 func netmaskCIDR(prefix int) string {
 	if prefix < 0 || prefix > 32 {
-		return "—"
+		return "-"
 	}
 	m := net.IP(net.CIDRMask(prefix, 32))
 	return m.String()
@@ -372,7 +372,7 @@ func netmaskCIDR(prefix int) string {
 func wanJackString(w *WanStatus) string {
 	if w.Jack == nil {
 		if len(w.Jacks) == 0 {
-			return "—"
+			return "-"
 		}
 		return "ambiguous"
 	}

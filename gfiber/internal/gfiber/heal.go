@@ -1,7 +1,7 @@
 // Autoheal glue: turn "session died" into "session re-minted" without a
 // human, and keep the watchdog's lifetime ledger growing for free.
 //
-// Doctrine (card t_cfc1bb81): detection drives action — the poll loop calls
+// Doctrine (card t_cfc1bb81): detection drives action - the poll loop calls
 // MaybeMint on the FIRST 401/403 of a death episode. Auth0 rate limits make
 // aggressive re-minting worse than a slow heal, hence the guard window; and
 // when the walk itself keeps failing the pusher stands down and lets the
@@ -58,12 +58,12 @@ func (h *Heal) MaybeMint(ctx context.Context, p *Poller, cause error) bool {
 	h.mu.Lock()
 	if h.stopped {
 		h.mu.Unlock()
-		h.logger().Warn("gfiber: autoheal is standing down after repeated failures — watchdog owns the alarm", "cause", cause)
+		h.logger().Warn("gfiber: autoheal is standing down after repeated failures - watchdog owns the alarm", "cause", cause)
 		return false
 	}
 	if h.MinInterval > 0 && !h.lastAttempt.IsZero() && now.Sub(h.lastAttempt) < h.MinInterval {
 		h.mu.Unlock()
-		h.logger().Warn("gfiber: session death inside the re-mint guard window — leaving it to the next episode",
+		h.logger().Warn("gfiber: session death inside the re-mint guard window - leaving it to the next episode",
 			"since_last_attempt", now.Sub(h.lastAttempt).Truncate(time.Second), "cause", cause)
 		return false
 	}
@@ -136,7 +136,7 @@ func (h *Heal) writeMinted(at time.Time) {
 }
 
 // sessionAgeLocked returns the mint timestamp of the current session (zero
-// when unknown — the session predates autoheal bookkeeping).
+// when unknown - the session predates autoheal bookkeeping).
 func (h *Heal) sessionAgeLocked(now time.Time) time.Time {
 	path := h.mintedPath()
 	if path == "" {
@@ -155,7 +155,7 @@ func (h *Heal) sessionAgeLocked(now time.Time) time.Time {
 
 // ledgerRow appends one watchdog-compatible row to the bootstrap ledger so
 // every heal feeds the session-lifetime distribution. The watchdog records
-// deaths; autoheal records cures — provenance tells them apart.
+// deaths; autoheal records cures - provenance tells them apart.
 func (h *Heal) ledgerRow(minted, healed time.Time, rpcs uint64) {
 	if h.LedgerFile == "" {
 		return

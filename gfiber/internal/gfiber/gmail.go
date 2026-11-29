@@ -2,7 +2,7 @@
 //
 // The portal login is Google-identity (no password), so the code lands in
 // bob.minowicz@gmail.com. The pusher reads it with an OAuth2 refresh token
-// (Google Cloud project, the mailbox is the only test user) — no IMAP, no
+// (Google Cloud project, the mailbox is the only test user) - no IMAP, no
 // passwords, service-account-incompatible mailbox semantics aside: the
 // refresh token acts as the user and needs only gmail.readonly.
 package gfiber
@@ -87,7 +87,7 @@ type Gmail struct {
 // NewGmail prepares a fetcher with the production endpoints and the query
 // learned from the live mailbox (2026-11-28): the code mail is mailed by
 // gFiber <no-reply@account.gfiber.com> with subject "Important: Your
-// one-time gFiber code" — the old from:auth0 hint matched nothing.
+// one-time gFiber code" - the old from:auth0 hint matched nothing.
 func NewGmail(c GoogleCreds) *Gmail {
 	return &Gmail{
 		Creds:    c,
@@ -132,7 +132,7 @@ func (g *Gmail) LatestCode(ctx context.Context, notBefore time.Time) (string, er
 	}
 	// Never trust messages.list ordering: date-sorted (newer_than) answers
 	// carry no documented direction, and after a resend two codes sit in
-	// the window — only the newest still verifies at Auth0. Pick by
+	// the window - only the newest still verifies at Auth0. Pick by
 	// internalDate among messages at or after notBefore; a previous
 	// episode's unread code is filtered by that same bound.
 	chosen := ""

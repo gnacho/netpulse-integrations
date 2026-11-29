@@ -402,7 +402,7 @@ func TestLoadGoogleCredsShapes(t *testing.T) {
 
 // TestGmailPicksNewestCode pins ordering independence: a resend leaves two
 // codes in the window, and a date-sorted messages.list answer carries no
-// guaranteed direction — the newest matching code must win even when the
+// guaranteed direction - the newest matching code must win even when the
 // stub returns it last, and the loser must not be fetched in full.
 func TestGmailPicksNewestCode(t *testing.T) {
 	old := time.Now().Add(-3 * time.Minute).UnixMilli()

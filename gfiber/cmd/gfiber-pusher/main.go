@@ -38,7 +38,7 @@ func run(ctx context.Context) error {
 	})
 
 	// Autoheal: a session death (401/403) triggers a headless Auth0 OTP
-	// re-mint with the code read straight from Gmail — no human relay.
+	// re-mint with the code read straight from Gmail - no human relay.
 	// Unconfigured (no account e-mail or no Google credentials) is a
 	// supported state: the pusher keeps the honest-401 + watchdog model.
 	healer, err := newHealer(cookieFile)
@@ -50,7 +50,7 @@ func run(ctx context.Context) error {
 	// One portal poll feeds N fleet rows: the gateway (cfg.Slug/cfg.Token)
 	// plus one row per mesh extender, each with its own agent token from
 	// GFIBER_TOKEN_<SLUG uppercased, dashes to underscores>. Rows without a
-	// token are skipped with a warning — minting is an operator act.
+	// token are skipped with a warning - minting is an operator act.
 	interval := cfg.Interval
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

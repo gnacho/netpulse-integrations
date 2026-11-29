@@ -1,4 +1,4 @@
-# gfiber — Google Fiber portal pusher
+# gfiber - Google Fiber portal pusher
 
 Read-only external pusher for Google Fiber (gfiber.com) accounts whose
 management plane is the vendor portal. There is no local router API to reach:
@@ -15,7 +15,7 @@ maps the result to `probe.PayloadData`.
 
 Alerts (`getallalerts`) are polled every cycle and logged when non-empty;
 portal health states (GREEN/YELLOW/RED) and the device census have no neutral
-contract field yet and are deliberately **not** pushed — see the contract
+contract field yet and are deliberately **not** pushed - see the contract
 proposal notes in this repo's issue tracker.
 
 ## Authentication
@@ -36,13 +36,13 @@ these responses; they stay inside the client and are never pushed.
 ## Session autoheal (proven operating model, drill GREEN 2026-11-28)
 
 A `401`/`403` no longer requires the human ritual: on a dead session the
-pusher re-mints its own one entirely headlessly —
+pusher re-mints its own one entirely headlessly -
 
 1. walks the Auth0 login for `GFIBER_ACCOUNT_EMAIL` and requests the e-mailed
    one-time code (Auth0 has never gated this POST with a JS challenge);
 2. fetches the code straight from Gmail via the OAuth refresh token in
    `GFIBER_GOOGLE_FILE` (`{client_id, client_secret, refresh_token}`, 0600),
-   querying `from:account.gfiber.com "one-time"` **including spam+trash** —
+   querying `from:account.gfiber.com "one-time"` **including spam+trash** -
    gFiber sends the mail (not Auth0) and mailbox filters may trash it;
 3. completes the walk, rewrites `GFIBER_COOKIE_FILE`, and appends an
    `autoheal` row to `GFIBER_AUTOHEAL_LEDGER` (watchdog-CRLF CSV).
@@ -53,6 +53,21 @@ healthy steady-state heals land in ~10 s. A `GFIBER_REMINT_MIN_INTERVAL`
 healer down with a logged reason and leave the alarm path to the watchdog.
 Optional overrides: `GFIBER_GMAIL_QUERY`, `GFIBER_LOGIN_URL`.
 
+### The Gmail grant (`GFIBER_GOOGLE_FILE`)
+
+Two properties of that refresh token are worth knowing before trusting
+autoheal across a long unattended stretch:
+
+- Scope: it is a `gmail.readonly` grant, which reads the WHOLE mailbox as
+  the user. The `from:account.gfiber.com` query narrows the read, the
+  grant does not.
+- Expiry: Google expires refresh tokens of external OAuth clients whose
+  consent screen is in *Testing* after 7 days ("Refresh token
+  expiration", Google's OAuth2 doc). In that state the mail leg needs a
+  fresh consent weekly: the healer fails twice, stands down, and the
+  manual ritual resumes. A client whose consent screen is *In production*
+  has no such 7-day expiry.
+
 ## Configuration (environment)
 
 | Var | Meaning |
@@ -62,38 +77,38 @@ Optional overrides: `GFIBER_GMAIL_QUERY`, `GFIBER_LOGIN_URL`.
 | `GFIBER_COOKIE_FILE` | **required**: session cookie header file, 0600 |
 | `GFIBER_BASE_URL` | optional override (default `https://gfiber.com/account/api`) |
 | `GFIBER_ROUTER_MAC` | gateway bridge MAC (gateway row identity); census rows whose upstream is this MAC are router-direct |
-| `GFIBER_EXTENDER_CLIENTS` | static wiring map `slug=MAC,MAC;slug=MAC`; fallback/override only — the router-local census rules while it answers |
-| `GFIBER_CENSUS_URL` | router LAN management root for the client census (default `https://192.168.1.1`; `none` disables — pure-cloud model, static map rules) |
+| `GFIBER_EXTENDER_CLIENTS` | static wiring map `slug=MAC,MAC;slug=MAC`; fallback/override only - the router-local census rules while it answers |
+| `GFIBER_CENSUS_URL` | router LAN management root for the client census (default `https://192.168.1.1`; `none` disables - pure-cloud model, static map rules) |
 
 ## Client→unit attribution (router-local census)
 
 The cloud census never says WHICH mesh unit carries a client. The
 gateway's own bus does: `data_repo.webinfo.get_topology` over `/ubus`
 answers one row per associated client with an `upstreamId` (wired rows
-included — behind a transparent dumb switch the upstream names the
+included - behind a transparent dumb switch the upstream names the
 unit's LAN segment). The pusher logs into the bus anonymously (LAN
 policy, no router password), pulls the census every cycle, and rules
 extender attribution from it: unit rows push their full census client
 set (FDB + band hints + per-station RSSI/SSID map); the gateway FDB
 moves only WIRED behind-unit MACs to `ext-<unit>` ports (named dist
-nodes). A dead or disabled bus silently reverts to the static map —
+nodes). A dead or disabled bus silently reverts to the static map -
 the cloud push never depends on it. A mapped client MISSING from the
 census (device off) is visible absence: free liveness signal.
 
 ## WAN truth & jack link speed (same anonymous session)
 
-The portal Internet section's numbers — public WAN IPv4/IPv6 and the fiber
-jack's negotiated speed — ride the box bus too, WITHOUT a router password:
+The portal Internet section's numbers - public WAN IPv4/IPv6 and the fiber
+jack's negotiated speed - ride the box bus too, WITHOUT a router password:
 `data_repo.webinfo.devices` names the `wan` interface and its addresses,
 and `network.topology` carries each unit's per-interface media and speed
 (the router's own ETHER row, joined by the router address, is the jack).
 The privileged `network.interface dump` the SPA itself uses stays denied
-to the anonymous session (-32002) — the two webinfo objects are the
+to the anonymous session (-32002) - the two webinfo objects are the
 granted lane, and all three reads share ONE session mint per cycle (the
 bus 500s under probe bursts). Mapping: `data.wan.{ip,device,port}` (the
 server's overview publicIp) and labelled `data.fdb.ports` entries carrying
 `up` + `speed` in agent format (`eth2 → "WAN" "2.5 Gbps"`). The IPv6 has
-no view field in the contract yet — it is journalled each cycle
+no view field in the contract yet - it is journalled each cycle
 (`gfiber: box WAN ipv4=… mask=… ipv6=… jack=…`) and proposed upstream.
 Any WAN probe failure omits both sections (nil = no new data), never a
 false "down".
@@ -103,15 +118,17 @@ false "down".
 The same `network.topology` answer covers the WHOLE mesh (keys are unit
 MACs on fw 1.1.6): the gateway and both extender rows decorate with
 per-unit `fdb.ports`, `wireless.ownBssids` (radio vaps report
-`WLAN2G/5G/6G`) and `system.ifaceMacs` — zero extra RPCs. A second call,
+`WLAN2G/5G/6G`) and `system.ifaceMacs` - zero extra RPCs. A second call,
 `data_repo.webinfo.wireless`, fills the gateway row's `wireless.radios`
 (enabled+up bands, client counts from the census); band SSIDs (primary vs
 guest) and per-radio up state have no contract slot, so the full table is
 journalled (`gfiber: box radios …`). Free decodes on the census already
-made: per-client global IPv6 rides the gateway ARP (#2109), and device
+made: per-client global IPv6 (the v6-only population is journalled as
+`clients_v6only`; v6 stays out of the gateway ARP map until `Device.IP`
+gets a contract slot), and device
 `type`, PHY-rate→Wi-Fi-generation and association epoch are summarised
 each cycle (`gfiber: census free decodes types=… wifi_generations=…
-clients_v6=…`) pending contract slots. See `ATLAS.md` §4 for the named
+clients_v6=… clients_v6only=…`) pending contract slots. See `ATLAS.md` §4 for the named
 upstream proposals.
 
 ## Build & test

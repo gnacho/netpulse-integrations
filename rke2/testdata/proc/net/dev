@@ -1,0 +1,9 @@
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo: 37013134284 77728205    0    0    0     0          0         0 37013134284 77728205    0    0    0     0       0          0
+enp3s0: 115637245454 110479124    0    2    0     0          0    898018 65775113653 80950202    0    0    0     0       0          0
+wlp4s0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+tailscale0: 56061163602 37175404    0    0    0     0          0         0 8957126206 27925901    0    0    0     0       0          0
+cilium_net:   37916     293    0    0    0     0          0         0    30407     211    0    0    0     0       0          0
+cilium_host:   30407     211    0    0    0     0          0         0    37916     293    0   31    0     0       0          0
+lxc4db735a7bf5c: 1916173814 1260202    0    0    0     0          0         0 7380926330 3161209    0    0    0     0       0          0

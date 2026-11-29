@@ -1,0 +1,718 @@
+{
+ "node": {
+  "nodeName": "legion",
+  "startTime": "2026-11-27T16:01:44Z",
+  "cpu": {
+   "time": "2026-11-29T07:38:15Z",
+   "usageNanoCores": 1639862703,
+   "usageCoreNanoSeconds": 298649169000000
+  },
+  "memory": {
+   "time": "2026-11-29T07:38:15Z",
+   "availableBytes": 40625823744,
+   "usageBytes": 30208733184,
+   "workingSetBytes": 23200940032,
+   "rssBytes": 21180026880
+  },
+  "network": {
+   "name": "",
+   "interfaces": [
+    {
+     "name": "enp3s0",
+     "rxBytes": 115631271641,
+     "rxErrors": 0,
+     "txBytes": 65761523272,
+     "txErrors": 0
+    },
+    {
+     "name": "wlp4s0",
+     "rxBytes": 0,
+     "rxErrors": 0,
+     "txBytes": 0,
+     "txErrors": 0
+    },
+    {
+     "name": "tailscale0",
+     "rxBytes": 56061162986,
+     "rxErrors": 0,
+     "txBytes": 8957115628,
+     "txErrors": 0
+    },
+    {
+     "name": "cilium_net",
+     "rxBytes": 37916,
+     "rxErrors": 0,
+     "txBytes": 30407,
+     "txErrors": 0
+    },
+    {
+     "name": "cilium_host",
+     "rxBytes": 30407,
+     "rxErrors": 0,
+     "txBytes": 37916,
+     "txErrors": 0
+    },
+    {
+     "name": "cilium_vxlan",
+     "rxBytes": 0,
+     "rxErrors": 0,
+     "txBytes": 0,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc_health",
+     "rxBytes": 1486127,
+     "rxErrors": 0,
+     "txBytes": 1933812,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcf0c637a45016",
+     "rxBytes": 736057997,
+     "rxErrors": 0,
+     "txBytes": 435580417,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc0f831d135695",
+     "rxBytes": 25193,
+     "rxErrors": 0,
+     "txBytes": 1018943,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcd848660571ee",
+     "rxBytes": 671481524,
+     "rxErrors": 0,
+     "txBytes": 375426707,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcceada55c61b9",
+     "rxBytes": 23402,
+     "rxErrors": 0,
+     "txBytes": 4346752,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc9926854df4a6",
+     "rxBytes": 51914165,
+     "rxErrors": 0,
+     "txBytes": 502062252,
+     "txErrors": 0
+    },
+    {
+     "name": "lxca4e68ebd4a32",
+     "rxBytes": 1461140426,
+     "rxErrors": 0,
+     "txBytes": 1178655202,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcea0f53f7ff30",
+     "rxBytes": 3806,
+     "rxErrors": 0,
+     "txBytes": 31392,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc8e15319c2a11",
+     "rxBytes": 893614770,
+     "rxErrors": 0,
+     "txBytes": 525746465,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcc5c6b45f6d46",
+     "rxBytes": 72203241,
+     "rxErrors": 0,
+     "txBytes": 4661902116,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcbdff4491f9b2",
+     "rxBytes": 19276308,
+     "rxErrors": 0,
+     "txBytes": 22787805,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcebfcee02cced",
+     "rxBytes": 4977300469,
+     "rxErrors": 0,
+     "txBytes": 881788187,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc872a41618846",
+     "rxBytes": 1249792637,
+     "rxErrors": 0,
+     "txBytes": 2140866984,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcf7c7d2ee84bc",
+     "rxBytes": 117540131,
+     "rxErrors": 0,
+     "txBytes": 88184037,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc72a6936eff4f",
+     "rxBytes": 10358101,
+     "rxErrors": 0,
+     "txBytes": 9777432,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcf73fee2079df",
+     "rxBytes": 28661029,
+     "rxErrors": 0,
+     "txBytes": 28333561,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcb7fdbb0a9ae0",
+     "rxBytes": 45384858,
+     "rxErrors": 0,
+     "txBytes": 98390702,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc0fe5c9a379d3",
+     "rxBytes": 1191213344,
+     "rxErrors": 0,
+     "txBytes": 2596618354,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc9d17f1329b7e",
+     "rxBytes": 216508316,
+     "rxErrors": 0,
+     "txBytes": 413925403,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc4db735a7bf5c",
+     "rxBytes": 1916173814,
+     "rxErrors": 0,
+     "txBytes": 7380926330,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc6c2f9ea61dd0",
+     "rxBytes": 7017759595,
+     "rxErrors": 0,
+     "txBytes": 57097563,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc7da50ded0aea",
+     "rxBytes": 43642772,
+     "rxErrors": 0,
+     "txBytes": 393711824,
+     "txErrors": 0
+    },
+    {
+     "name": "lxccae8b7d556ee",
+     "rxBytes": 11453151,
+     "rxErrors": 0,
+     "txBytes": 289691855,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcdb3bfc058612",
+     "rxBytes": 13522885,
+     "rxErrors": 0,
+     "txBytes": 31308432,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc9edba328350c",
+     "rxBytes": 176799615,
+     "rxErrors": 0,
+     "txBytes": 335909809,
+     "txErrors": 0
+    },
+    {
+     "name": "lxce8c4d1430a22",
+     "rxBytes": 8924297,
+     "rxErrors": 0,
+     "txBytes": 158252728,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcecabe3bf3330",
+     "rxBytes": 64772071,
+     "rxErrors": 0,
+     "txBytes": 646321754,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc03d1b1c8d797",
+     "rxBytes": 122396780,
+     "rxErrors": 0,
+     "txBytes": 94988756,
+     "txErrors": 0
+    },
+    {
+     "name": "lxccff96c8f04cd",
+     "rxBytes": 3736,
+     "rxErrors": 0,
+     "txBytes": 31177,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc1e7d98bae5c0",
+     "rxBytes": 225283590,
+     "rxErrors": 0,
+     "txBytes": 158478142,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc10c6b5394a5c",
+     "rxBytes": 1432521082,
+     "rxErrors": 0,
+     "txBytes": 237350046,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc09fbde54ea6c",
+     "rxBytes": 3806,
+     "rxErrors": 0,
+     "txBytes": 30479,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc9d80068c6754",
+     "rxBytes": 7039079,
+     "rxErrors": 0,
+     "txBytes": 7436564,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc1adc8c45fbcc",
+     "rxBytes": 6425168880,
+     "rxErrors": 0,
+     "txBytes": 232144115,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc62dd63f8e297",
+     "rxBytes": 502093855,
+     "rxErrors": 0,
+     "txBytes": 478281157,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcaef9a90f380f",
+     "rxBytes": 95942609,
+     "rxErrors": 0,
+     "txBytes": 112053293,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc4a005e5053e6",
+     "rxBytes": 3736,
+     "rxErrors": 0,
+     "txBytes": 31234,
+     "txErrors": 0
+    },
+    {
+     "name": "lxce1ec457eee14",
+     "rxBytes": 2461934,
+     "rxErrors": 0,
+     "txBytes": 2546239,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc3a483e51fc45",
+     "rxBytes": 322023587,
+     "rxErrors": 0,
+     "txBytes": 1683181217,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc6df2c12544d2",
+     "rxBytes": 36216198,
+     "rxErrors": 0,
+     "txBytes": 45239470,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc6acaa9612a54",
+     "rxBytes": 379481320,
+     "rxErrors": 0,
+     "txBytes": 350193999,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcb18f4e0781fe",
+     "rxBytes": 26705246,
+     "rxErrors": 0,
+     "txBytes": 23053438,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc8ccf93e8b79f",
+     "rxBytes": 82196477,
+     "rxErrors": 0,
+     "txBytes": 107743738,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc23e7f3c64a7a",
+     "rxBytes": 780350859,
+     "rxErrors": 0,
+     "txBytes": 266603305,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcac290420cf7e",
+     "rxBytes": 2447638198,
+     "rxErrors": 0,
+     "txBytes": 2175153389,
+     "txErrors": 0
+    },
+    {
+     "name": "lxce940a5a6a38d",
+     "rxBytes": 12071808311,
+     "rxErrors": 0,
+     "txBytes": 11052754811,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc08ed326be61b",
+     "rxBytes": 687671,
+     "rxErrors": 0,
+     "txBytes": 1476109,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcaf2cae183ba8",
+     "rxBytes": 3806,
+     "rxErrors": 0,
+     "txBytes": 31012,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc7fc57b552620",
+     "rxBytes": 86946502,
+     "rxErrors": 0,
+     "txBytes": 63939650,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcb9cfb03e20b3",
+     "rxBytes": 38327757,
+     "rxErrors": 0,
+     "txBytes": 42801256,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc14ff52b37fff",
+     "rxBytes": 106020077,
+     "rxErrors": 0,
+     "txBytes": 226015027,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcee8c00cc9d79",
+     "rxBytes": 238377839,
+     "rxErrors": 0,
+     "txBytes": 405674726,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc5830e9adae7f",
+     "rxBytes": 830983472,
+     "rxErrors": 0,
+     "txBytes": 46509783,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc6ed7ee4d0145",
+     "rxBytes": 7146080883,
+     "rxErrors": 0,
+     "txBytes": 339484629,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc1a670abc6657",
+     "rxBytes": 411111723,
+     "rxErrors": 0,
+     "txBytes": 6487500927,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc76bc3db6a551",
+     "rxBytes": 52186267,
+     "rxErrors": 0,
+     "txBytes": 6916268,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc1ed32fb66bb1",
+     "rxBytes": 478793560,
+     "rxErrors": 0,
+     "txBytes": 793381263,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc366b3aed2408",
+     "rxBytes": 4670136311,
+     "rxErrors": 0,
+     "txBytes": 156942815,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcb700654eab03",
+     "rxBytes": 81481947,
+     "rxErrors": 0,
+     "txBytes": 8547795039,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcbf744a24815e",
+     "rxBytes": 145571499,
+     "rxErrors": 0,
+     "txBytes": 11907800921,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc8a86e231a472",
+     "rxBytes": 3806,
+     "rxErrors": 0,
+     "txBytes": 30698,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc162f5d09002f",
+     "rxBytes": 74460086,
+     "rxErrors": 0,
+     "txBytes": 220574071,
+     "txErrors": 0
+    },
+    {
+     "name": "lxce51c4c53dba8",
+     "rxBytes": 584324,
+     "rxErrors": 0,
+     "txBytes": 122459281,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcd1662dad3cbb",
+     "rxBytes": 276047,
+     "rxErrors": 0,
+     "txBytes": 6367757,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc22afa278a7f6",
+     "rxBytes": 3632480430,
+     "rxErrors": 0,
+     "txBytes": 3221321977,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc08525712d3d8",
+     "rxBytes": 68226,
+     "rxErrors": 0,
+     "txBytes": 173244,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc058067aa53f2",
+     "rxBytes": 122537,
+     "rxErrors": 0,
+     "txBytes": 2894343,
+     "txErrors": 0
+    },
+    {
+     "name": "lxce552f0fb9e3d",
+     "rxBytes": 114913202,
+     "rxErrors": 0,
+     "txBytes": 26825684,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc557b75dc9bdc",
+     "rxBytes": 83307308,
+     "rxErrors": 0,
+     "txBytes": 15850680,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc8292e53e8db2",
+     "rxBytes": 3866373,
+     "rxErrors": 0,
+     "txBytes": 2413640,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc451ab6ef296f",
+     "rxBytes": 640696093,
+     "rxErrors": 0,
+     "txBytes": 65888326,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc3a4657e47a3b",
+     "rxBytes": 1021442678,
+     "rxErrors": 0,
+     "txBytes": 1229785478,
+     "txErrors": 0
+    },
+    {
+     "name": "lxccab2ade7dd82",
+     "rxBytes": 714250550,
+     "rxErrors": 0,
+     "txBytes": 993761140,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc60e12351eaa3",
+     "rxBytes": 100682,
+     "rxErrors": 0,
+     "txBytes": 227124,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcc30e71cdc751",
+     "rxBytes": 14648573,
+     "rxErrors": 0,
+     "txBytes": 13877379,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc2578a902a825",
+     "rxBytes": 553716182,
+     "rxErrors": 0,
+     "txBytes": 93400526,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc4abb50962737",
+     "rxBytes": 61361,
+     "rxErrors": 0,
+     "txBytes": 168850,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc28ca97d6069c",
+     "rxBytes": 646913460,
+     "rxErrors": 0,
+     "txBytes": 76830256,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc062f5fb2004b",
+     "rxBytes": 3127685,
+     "rxErrors": 0,
+     "txBytes": 120943127,
+     "txErrors": 0
+    },
+    {
+     "name": "lxcbcf8c77563dc",
+     "rxBytes": 1271955,
+     "rxErrors": 0,
+     "txBytes": 23386175,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc78f47f9cc7d7",
+     "rxBytes": 1285538,
+     "rxErrors": 0,
+     "txBytes": 23460067,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc983b71d8b22b",
+     "rxBytes": 3129168,
+     "rxErrors": 0,
+     "txBytes": 120949163,
+     "txErrors": 0
+    },
+    {
+     "name": "lxced15808aa8c9",
+     "rxBytes": 3115337,
+     "rxErrors": 0,
+     "txBytes": 120954983,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc5f0a0cdc8e7f",
+     "rxBytes": 141637850,
+     "rxErrors": 0,
+     "txBytes": 53275448,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc96c8b5e6d51f",
+     "rxBytes": 1321826,
+     "rxErrors": 0,
+     "txBytes": 29210640,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc2924ab8663e2",
+     "rxBytes": 392647487,
+     "rxErrors": 0,
+     "txBytes": 228603982,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc115da4dcf83c",
+     "rxBytes": 1513382,
+     "rxErrors": 0,
+     "txBytes": 29266467,
+     "txErrors": 0
+    },
+    {
+     "name": "lxc92ff470e721d",
+     "rxBytes": 4309280390,
+     "rxErrors": 0,
+     "txBytes": 3790544981,
+     "txErrors": 0
+    },
+    {
+     "name": "lxca4cfb008ba73",
+     "rxBytes": 9003181,
+     "rxErrors": 0,
+     "txBytes": 1137654,
+     "txErrors": 0
+    }
+   ]
+  }
+ },
+ "pods": [
+  {
+   "podRef": {
+    "name": "cloud-controller-manager-legion",
+    "namespace": "kube-system",
+    "uid": "d31d0769b6a48bae84383ae5c187e777"
+   },
+   "cpu": {
+    "time": "2026-11-29T07:38:21Z",
+    "usageNanoCores": 1796732
+   },
+   "memory": {
+    "workingSetBytes": 27189248
+   }
+  },
+  {
+   "podRef": {
+    "name": "lazylibrarian-74bcc6cc7b-qld6z",
+    "namespace": "lazylibrarian",
+    "uid": "bf89a02d-9adf-4aef-bcfb-fdb74819c22f"
+   },
+   "cpu": {
+    "time": "2026-11-29T07:38:21Z",
+    "usageNanoCores": 182824
+   },
+   "memory": {
+    "workingSetBytes": 118738944
+   }
+  }
+ ]
+}

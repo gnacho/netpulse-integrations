@@ -3,11 +3,11 @@
 // The gateway row had no wireless section at all: the census names each
 // client's radio and SSID, but the row itself could not show its own
 // networks. One extra call on the census session answers the whole radio
-// set — band, SSID (primary and guest), enable and up state. The contract's
+// set - band, SSID (primary and guest), enable and up state. The contract's
 // Radio aggregates per band ({"2.4 GHz","5 GHz","6 GHz"}), so the two
 // networks sharing a band are merged into one radio with the honest
 // client count from the census; the guest SSID and the up flag have no
-// contract slot yet (named as upstream proposals, not faked — t_690b555c).
+// contract slot yet (named as upstream proposals, not faked - t_690b555c).
 package gfiber
 
 import (
@@ -79,7 +79,7 @@ func applyRadios(data *probe.PayloadData, wifi []WifiRadio, gwClients []CensusRo
 	for _, w := range wifi {
 		if !w.Enabled || !w.Up {
 			continue // contract Radio has no up/enable slot; a down radio
-			// would read as a green one — omit rather than lie.
+			// would read as a green one - omit rather than lie.
 		}
 		byBand[w.Band] = true
 	}
@@ -108,7 +108,7 @@ func applyRadios(data *probe.PayloadData, wifi []WifiRadio, gwClients []CensusRo
 
 // applyUnitExtras decorates one fleet row with what the shared
 // network.topology decode knows about it: ethernet port states, its full
-// BSSID set (OwnBssids), and every interface MAC (IfaceMACs — the server
+// BSSID set (OwnBssids), and every interface MAC (IfaceMACs - the server
 // absorbs those as unit identities, #1765). Nil-safe on every axis; a
 // unit the mesh does not know is left exactly as the cloud built it.
 func applyUnitExtras(pl *probe.PayloadData, u *MeshUnit) {
@@ -144,23 +144,25 @@ func applyUnitExtras(pl *probe.PayloadData, u *MeshUnit) {
 	}
 }
 
-// applyCensusV6 fills the gateway ARP with IPv6 addresses for census
-// clients the ARP does not already carry — the v6-only clients were
-// invisible (atlas §3). The contract map is one address per MAC (#2109
-// confirms the server accepts v6), so v6 only fills gaps, never overwrites
-// a v4 the cloud census already resolved.
-func applyCensusV6(data *probe.PayloadData, rows []CensusRow) {
+// censusV6Only counts the census clients that carry an IPv6 while the
+// gateway ARP carries nothing for them at all: the v6-only population the
+// cloud map cannot resolve (atlas §3). Their address is deliberately NOT
+// written into data.Arp: the server assigns Device.IP straight from that
+// map (no To4 guard), so a v6 in a field that feeds the mDNS-by-IP join,
+// the WireGuard peer names and the front's IP sort needs a contract slot
+// of its own first (the per-unit IPv6 proposal). The count is journaled,
+// so the day the population stops being zero is loud, not silent.
+func censusV6Only(data *probe.PayloadData, rows []CensusRow) int {
+	n := 0
 	for _, r := range rows {
 		if r.IPv6 == "" || r.IsUnitSelf {
 			continue
 		}
-		if data.Arp == nil {
-			data.Arp = map[string]string{}
-		}
 		if _, have := data.Arp[r.MAC]; !have {
-			data.Arp[r.MAC] = r.IPv6
+			n++
 		}
 	}
+	return n
 }
 
 // censusProtocol heuristically maps a PHY rate (Mbps, either direction)

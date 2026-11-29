@@ -41,8 +41,8 @@ type Config struct {
 	// restart. Empty means send no cookies (tests).
 	CookieFile string
 	// RouterMAC is the gateway's own bridge MAC (br-lan). The cloud portal
-	// never returns it — only the extender RPCs and the local box API carry
-	// MACs — so it is supplied from a LAN witness (arp/neigh of the router
+	// never returns it - only the extender RPCs and the local box API carry
+	// MACs - so it is supplied from a LAN witness (arp/neigh of the router
 	// IP). It feeds SystemData.BridgeMAC, which the server uses for uplink
 	// and topology attribution; empty simply omits it.
 	RouterMAC string
@@ -51,17 +51,17 @@ type Config struct {
 	// since t_bef62e67 the router-local census (Config.CensusURL) names
 	// the unit each client rides via upstreamId, and when the census
 	// answers, this map is not consulted. It keeps the deployment honest
-	// when the census is disabled or the router bus is unreachable — the
+	// when the census is disabled or the router bus is unreachable - the
 	// pusher uses it two ways: the gateway FDB puts each mapped wired MAC
 	// on an extender-specific port (the server then names the multi-MAC
 	// dist node after the agent row whose FDB contains them all), and
 	// each extender row pushes those MACs as its own FDB. Unmapped
-	// clients keep the aggregate "lan" port — an honest unknown.
+	// clients keep the aggregate "lan" port - an honest unknown.
 	ExtenderClients map[string][]string
 	// SessionPingURL is the portal navigation surface that re-mints the
 	// session cookie pair. Measured live (2026-11-27): the JSON RPCs carry
 	// NO Set-Cookie at all, while GET/HEAD of the SPA document re-issues
-	// "__session__0/1" with a fresh Max-Age=86400 on every single load —
+	// "__session__0/1" with a fresh Max-Age=86400 on every single load -
 	// that is how a browser session slides for days while a pure-RPC
 	// client dies at the original 24 h mint. The poller HEADs this URL
 	// once per cycle and persists the rotation, so the session never
@@ -186,7 +186,7 @@ type deviceTopoEntry struct {
 
 // extenderTopoResp is the mesh-extender roster. Each unit becomes its own
 // NetPulse fleet row (the portal's aggregate FDB cannot say WHICH extender a
-// client rides behind, so the honest model is one row per physical unit —
+// client rides behind, so the honest model is one row per physical unit -
 // ghost-free by construction). Only the fields the row needs are decoded.
 type extenderTopoResp struct {
 	ExtenderComponentStatus string          `json:"extenderComponentStatus"`
@@ -230,7 +230,7 @@ type Unit struct {
 // (nil until the first poll has decoded the roster).
 func (p *Poller) Units() []Unit { return p.units }
 
-// RPCs counts successful portal RPC calls since the last ResetRPCs — the
+// RPCs counts successful portal RPC calls since the last ResetRPCs - the
 // "endpoint count" a re-mint row records about the session it replaces.
 func (p *Poller) RPCs() uint64 { return p.rpcs.Load() }
 
@@ -343,7 +343,7 @@ func (p *Poller) persistCookies(res *http.Response) {
 }
 
 // slideSession performs one portal-document HEAD and persists any rotated
-// cookies. Best-effort: a failed ping never fails the poll — the RPCs behind
+// cookies. Best-effort: a failed ping never fails the poll - the RPCs behind
 // it either still ride the current session or report the honest 401.
 func (p *Poller) slideSession(ctx context.Context) {
 	if p.cfg.SessionPingURL == "" {
@@ -518,7 +518,7 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	}
 	// Router-local bus: one anonymous session, paced reads of the client
 	// census, the WAN truth (addresses + jack link speed + whole-mesh
-	// topology), and the gateway radios. Best-effort per section — a dead
+	// topology), and the gateway radios. Best-effort per section - a dead
 	// or denied bus falls the unit rows back to the static map, leaves the
 	// wan/wireless sections absent, and the cloud push stands on its own
 	// either way.
@@ -568,8 +568,8 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 			}
 			p.log.Info("gfiber: box radios", "networks", len(bs.wifi), "up_bands", strings.Join(bands, ","))
 		}
-		applyCensusV6(data, censusRows)
-		p.logFreeDecodes(censusRows)
+		v6only := censusV6Only(data, censusRows)
+		p.logFreeDecodes(censusRows, v6only)
 	}
 	var et extenderTopoResp
 	if err := p.get(ctx, "network-mgt/v2/portal/api/v1/getextenderstopology", &et); err != nil {
@@ -591,10 +591,10 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	// MAC behind unit X moves to an extender-specific port, which the
 	// server renders as a dist node NAMED after that unit's agent row
 	// (its FDB contains the same MACs). Wireless clients keep the
-	// aggregate "lan" port on the gateway row — their unit attribution
+	// aggregate "lan" port on the gateway row - their unit attribution
 	// rides the unit rows (FDB + band + signal), and the census bands
 	// already populate their gateway wirelessSide. Unmapped clients stay
-	// "lan" — an honest unknown.
+	// "lan" - an honest unknown.
 	if data.FDB != nil {
 		if censused := len(p.units) > 0 && p.units[0].FromCensus; censused {
 			for _, u := range p.units {
@@ -653,8 +653,10 @@ func meshRowFor(wan *WanStatus, unitMAC string) *MeshUnit {
 // logFreeDecodes journals what the free census decodes produced this
 // cycle: the device-type taxonomy and the PHY-rate Wi-Fi generations.
 // Neither has a contract home yet (named upstream proposals, t_690b555c)
-// — the journal is the evidence trail until gnacho/netpulse grows slots.
-func (p *Poller) logFreeDecodes(rows []CensusRow) {
+// - the journal is the evidence trail until gnacho/netpulse grows slots.
+// v6only is the census population without any ARP address this cycle:
+// journaled here instead of pushed, per the contract-slot rule above.
+func (p *Poller) logFreeDecodes(rows []CensusRow, v6only int) {
 	if len(rows) == 0 {
 		return
 	}
@@ -679,7 +681,8 @@ func (p *Poller) logFreeDecodes(rows []CensusRow) {
 		}
 	}
 	p.log.Info("gfiber: census free decodes",
-		"types", fmtSmap(types), "wifi_generations", fmtSmap(protos), "clients_v6", v6)
+		"types", fmtSmap(types), "wifi_generations", fmtSmap(protos),
+		"clients_v6", v6, "clients_v6only", v6only)
 }
 
 // fmtSmap renders a small counter map for the journal, sorted by key.
@@ -705,12 +708,12 @@ func fmtSmap(m map[string]int) string {
 func extenderPort(slug string) string { return "ext-" + strings.TrimPrefix(slug, "gfiber-") }
 
 // buildUnits renders each portal extender as a standalone row payload. The
-// portal reports firmware only as an in-progress boolean — same label the
+// portal reports firmware only as an in-progress boolean - same label the
 // gateway row uses. Software version has no neutral contract home for
 // external pushers, so it stays in the portal (contract-gap note on file).
 //
 // Attribution (t_bef62e67): when the router-local census answered, each
-// client's upstreamId names the unit it rides — the unit row then pushes
+// client's upstreamId names the unit it rides - the unit row then pushes
 // that full client set as its FDB, with the per-station band hint
 // (WirelessSide) and signal map (Wireless.Clients) the census carries.
 // Without a census the row falls back to Config.ExtenderClients. A MAC

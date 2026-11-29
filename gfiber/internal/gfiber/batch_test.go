@@ -3,6 +3,8 @@ package gfiber
 import (
 	"context"
 	"testing"
+
+	"github.com/gnacho/netpulse/agent/probe"
 )
 
 // TestGatewayRadiosAndMeshExtras proves the t_690b555c batch on the
@@ -90,9 +92,12 @@ func TestUnitRowMeshDecoration(t *testing.T) {
 	}
 }
 
-// TestCensusV6FillsArp: the wireless census client (v6 in the bus census)
-// lands in the gateway ARP under its v6 when no cloud ARP row carries it.
-func TestCensusV6FillsArp(t *testing.T) {
+// TestCensusV6HeldOutOfArp: the bus census carries an IPv6 for a client
+// the cloud ARP map does not know (fixture AA:00:00:00:00:02), but the v6
+// stays OUT of the gateway ARP: the server copies that map straight into
+// Device.IP (no To4 guard) and IPv6 has no contract slot yet (review
+// #98). censusV6Only journals the population instead of writing it.
+func TestCensusV6HeldOutOfArp(t *testing.T) {
 	bus := fakeBus(t, nil)
 	defer bus.Close()
 	srv := fixtureServer(t)
@@ -102,8 +107,27 @@ func TestCensusV6FillsArp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Poll: %v", err)
 	}
-	if got := data.Arp["AA:00:00:00:00:02"]; got != "2605:a601:a6eb:2000::50" {
-		t.Errorf("v6 ARP fill: %q (arp=%v)", got, data.Arp)
+	if got := data.Arp["AA:00:00:00:00:02"]; got != "" {
+		t.Errorf("v6 must stay out of the ARP map, got %q (arp=%v)", got, data.Arp)
+	}
+}
+
+// TestCensusV6OnlyCountsGaps pins the gap semantics: only a client with a
+// v6 and no ARP entry at all counts; v4-known clients, v6-less clients and
+// the units themselves do not; the ARP map is never mutated.
+func TestCensusV6OnlyCountsGaps(t *testing.T) {
+	data := &probe.PayloadData{Arp: map[string]string{"AA:00:00:00:00:01": "192.168.1.10"}}
+	rows := []CensusRow{
+		{MAC: "AA:00:00:00:00:01", IPv6: "2605:a601::1"},                   // v4 known: not a gap
+		{MAC: "AA:00:00:00:00:02", IPv6: "2605:a601::2"},                   // the gap
+		{MAC: "AA:00:00:00:00:03"},                                         // no v6: not a gap
+		{MAC: "AA:00:00:00:00:09", IPv6: "2605:a601::9", IsUnitSelf: true}, // unit itself
+	}
+	if got := censusV6Only(data, rows); got != 1 {
+		t.Errorf("v6-only count = %d, want 1", got)
+	}
+	if len(data.Arp) != 1 {
+		t.Errorf("censusV6Only must not mutate Arp: %v", data.Arp)
 	}
 }
 

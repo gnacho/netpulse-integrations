@@ -4,15 +4,15 @@
 // connected but never WHICH mesh unit carries them. The gateway's own
 // management bus does: the SPA at https://<router>/ posts JSON-RPC "call"
 // envelopes to /ubus, and data_repo.webinfo.get_topology returns one row
-// per associated client with an upstreamId — the MAC of the router or
+// per associated client with an upstreamId - the MAC of the router or
 // extender the client actually talks to (wired clients included: the
 // upstreamId names the unit whose LAN segment carries them, which is the
 // honest attribution behind a transparent dumb switch).
 //
 // Proven headless (t_bef62e67, 2026-11-29, from legion against
-// https://192.168.1.1/ubus): the bus accepts an anonymous session login —
+// https://192.168.1.1/ubus): the bus accepts an anonymous session login -
 // call(sid=all-zeros, "session", "login", {"username":"","password":""})
-// answers a real ubus_rpc_session — and that session's ACLs carry
+// answers a real ubus_rpc_session - and that session's ACLs carry
 // data_repo.webinfo. No router password is needed. A garbage sid is
 // rejected (-32002 Access denied), so the sid is checked, not ignored;
 // minting one fresh per poll costs a single extra RPC.
@@ -48,14 +48,14 @@ type CensusRow struct {
 
 	// Free decodes of fields the census already carries (t_690b555c):
 	// the bus row includes ipAddresses[], connections[].uptime and the
-	// PHY rates — reading them costs no extra RPC.
+	// PHY rates - reading them costs no extra RPC.
 	IPv6        string // global-ish v6 address ("" when the client has none)
 	Type        string // bus device taxonomy, verbatim ("phone","TV","washer",…)
 	PhyUpMbps   int    // uplink PHY rate (0 when unknown/wired)
 	PhyDownMbps int    // downlink PHY rate (0 when unknown/wired)
 	AssocEpoch  int64  // connections[].uptime: the wall-clock second the station
 	// associated (measured: equals router uptime for never-roamed clients),
-	// 0 when unknown. Not a duration — the bus clock epoch is 1970.
+	// 0 when unknown. Not a duration - the bus clock epoch is 1970.
 }
 
 // censusClient talks to the router-local ubus bus.
@@ -221,7 +221,8 @@ func (c *censusClient) topologyWith(ctx context.Context, sid string) ([]CensusRo
 				continue
 			}
 			// v4 already rides the cloud census (ARP/DHCP); keep the first
-			// non-link-local, non-ULA v6 for the ARP fill below — a ULA
+			// non-link-local, non-ULA v6 for the v6-only gap journal
+			// (censusV6Only) - a ULA
 			// (fd00::/8) is a local scheme, not a routable identity the
 			// ledger should prefer over a real lease.
 			if ip.Version == 6 && row.IPv6 == "" && !strings.HasPrefix(strings.ToLower(addr), "fe80:") && !strings.HasPrefix(strings.ToLower(addr), "fd") {

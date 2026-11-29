@@ -10,6 +10,7 @@ on:
       - 'gfiber/v*'
       - 'keenetic/v*'
       - 'opnsense/v*'
+      - 'rke2/v*'
       - 'unifi/v*'
 
 permissions:
@@ -89,6 +90,13 @@ jobs:
               name=opnsense
               binary=opnsense-pusher
               target=./opnsense/cmd/opnsense-pusher
+              ldvar=main.Version
+              arches="amd64 arm64"
+              ;;
+            rke2/v*)
+              name=rke2
+              binary=rke2-pusher
+              target=./rke2/cmd/rke2-pusher
               ldvar=main.Version
               arches="amd64 arm64"
               ;;

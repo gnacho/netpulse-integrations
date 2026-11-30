@@ -15,7 +15,7 @@ five sections:
 | Deco endpoint         | Area / form          | Feeds the payload                          | Required |
 |-----------------------|----------------------|--------------------------------------------|----------|
 | Mesh inventory        | `device/device_list` | system identity, backhaul, own-BSSID set   | yes      |
-| Connected LAN clients | `client/client_list` | ARP, DHCP leases, per-client signal/band   | no       |
+| Connected LAN clients | `client/client_list` (per unit) | ARP, DHCP leases, per-client signal/band | no       |
 | Wi-Fi SSID profiles   | `wireless/wlan`      | radio names, channels, client counts       | no       |
 | Uplink                | `network/wan_ipv4`   | WAN proto / IP / gateway / DNS             | no       |
 | CPU / memory          | `network/performance`| system vitals (see below)                  | no       |
@@ -24,6 +24,25 @@ Only the mesh inventory is required: without it there is nothing to identify
 the router. The other four degrade gracefully — if the firmware rejects one
 (that build refuses the call, or returns an error code) that section simply is
 not populated and the rest of the poll still succeeds.
+
+### Connected LAN clients (per-unit, not the mesh-wide table)
+
+The mesh-wide `client/client_list` (the `device_mac: "default"` call) is the
+Deco's DHCP table: it retains every device that has ever taken a lease, with
+its cached IP intact, including ones that are long gone from the network.
+Using it as "who is connected right now" resurrects stale devices as live
+hosts (an old laptop that roamed in months ago shows up as a client with an IP
+in ARP and the DHCP lease list).
+
+So the poller does not use that table as the source of truth. It asks each
+unit in the mesh — discovered from `device/device_list` — for its own current
+client list (the `device_mac` scoped to that unit's MAC) and combines the
+answers, de-duplicating by MAC (an online entry wins over an offline one). That
+yields only the clients each radio actually has attached right now. If a
+firmware rejects the scoped query for every unit, the poller falls back to the
+mesh-wide list so it still reports clients. As a final guard, only clients the
+Deco reports as `online` are emitted into ARP, the DHCP lease list or the
+wireless client set — an offline entry never reaches the payload.
 
 ### Vitals (CPU and memory)
 

@@ -105,14 +105,7 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	var wl *wlan
 	var wan *wanV4
 
-	var cl clientListResp
-	if err := c.api(ctx, "client", "client_list", readOp(), &cl); err != nil {
-		p.logger.Warn("deco client_list unavailable", "error", err)
-	} else if cl.ErrorCode != 0 {
-		p.logger.Warn("deco client_list refused", "error_code", cl.ErrorCode)
-	} else {
-		clients = cl.Result.ClientList
-	}
+	clients = fetchClients(ctx, c, p.logger, units)
 
 	var wlr wlanResp
 	if err := c.api(ctx, "wireless", "wlan", readOp(), &wlr); err != nil {
@@ -168,6 +161,85 @@ func (p *Poller) baseURL() (string, error) {
 // endpoints. device_mac selects the unit in a multi-pack mesh; "default"
 // resolves to the master, which is the one that answers for the whole mesh.
 func readOp() map[string]string { return map[string]string{"device_mac": "default"} }
+
+// fetchClients returns the LAN clients currently attached to the mesh.
+//
+// The mesh-wide client/client_list (device_mac "default") is the DHCP table:
+// it holds every device that has ever taken a lease, including ones that are
+// no longer on the network. Using it as "who is connected right now" shows
+// stale cached devices (an old laptop that roamed in months ago) as present.
+// So instead we ask each unit for its own current client list (device_mac =
+// the unit's MAC) and combine the answers, de-duplicating by MAC. That yields
+// only the clients each radio actually has attached right now and drops the
+// stale entries the mesh-wide table carries.
+//
+// If no per-unit answer can be read (a firmware that rejects the scoped
+// query) we fall back to the mesh-wide list so the poller still reports
+// clients rather than none.
+func fetchClients(ctx context.Context, c *client, log *slog.Logger, units []unit) []meshClient {
+	var clients []meshClient
+	perUnitOK := false
+
+	for i := range units {
+		u := &units[i]
+		var cl clientListResp
+		req := map[string]string{"device_mac": u.MAC}
+		if err := c.api(ctx, "client", "client_list", req, &cl); err != nil {
+			log.Warn("deco per-unit client_list unavailable", "unit", u.MAC, "error", err)
+			continue
+		}
+		if cl.ErrorCode != 0 {
+			log.Warn("deco per-unit client_list refused", "unit", u.MAC, "error_code", cl.ErrorCode)
+			continue
+		}
+		perUnitOK = true
+		clients = mergeClients(clients, cl.Result.ClientList)
+	}
+
+	if !perUnitOK {
+		log.Warn("deco per-unit client_list unavailable; falling back to mesh-wide list")
+		var cl clientListResp
+		if err := c.api(ctx, "client", "client_list", readOp(), &cl); err != nil {
+			log.Warn("deco client_list unavailable", "error", err)
+			return nil
+		}
+		if cl.ErrorCode != 0 {
+			log.Warn("deco client_list refused", "error_code", cl.ErrorCode)
+			return nil
+		}
+		return cl.Result.ClientList
+	}
+	return clients
+}
+
+// mergeClients combines two client lists into one, keyed by normalised MAC.
+// When the same MAC appears in both, the entry that is online wins — it is
+// the live association — and an offline duplicate never replaces an online
+// one. First-seen order is preserved so the payload stays deterministic.
+func mergeClients(dst, add []meshClient) []meshClient {
+	idx := make(map[string]int, len(dst))
+	out := make([]meshClient, 0, len(dst)+len(add))
+	for i := range dst {
+		idx[macNorm(dst[i].MAC)] = len(out)
+		out = append(out, dst[i])
+	}
+	for i := range add {
+		c := add[i]
+		m := macNorm(c.MAC)
+		if m == "" {
+			continue
+		}
+		if j, ok := idx[m]; ok {
+			if c.Online && !out[j].Online {
+				out[j] = c
+			}
+			continue
+		}
+		idx[m] = len(out)
+		out = append(out, c)
+	}
+	return out
+}
 
 // readOnly is the fuller read body network.performance requires: this build
 // refuses the device_mac-only body every other section accepts.

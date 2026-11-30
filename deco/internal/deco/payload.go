@@ -299,9 +299,17 @@ func buildPayload(units []unit, clients []meshClient, wl *wlan, wan *wanV4, perf
 		if mac == "" {
 			continue
 		}
+		// Only clients currently attached to the mesh are reported as present.
+		// The Deco client table can carry a stale entry — a device that took a
+		// lease in the past and has since left the network — with its cached IP
+		// intact. Recording that in ARP or as a DHCP lease would resurrect it as
+		// a connected host, so offline entries are skipped entirely.
+		if !c.Online {
+			continue
+		}
 		name := b64(c.Name)
 
-		// Every client that has an IP is a known host: record it in ARP and,
+		// A connected client with an IP is a known host: record it in ARP and,
 		// if it carries a name, as a DHCP reservation so static-named clients
 		// are not bare MACs.
 		if c.IP != "" {
@@ -316,7 +324,7 @@ func buildPayload(units []unit, clients []meshClient, wl *wlan, wan *wanV4, perf
 		if len(c.Linked.Connection) > 0 {
 			band = bandName(c.Linked.Connection[0])
 		}
-		if band == "" || !c.Online {
+		if band == "" {
 			continue
 		}
 		level := 0

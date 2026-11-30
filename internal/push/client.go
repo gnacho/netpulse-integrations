@@ -128,6 +128,14 @@ func (c *Client) Send(ctx context.Context, token string, payload probe.Payload) 
 	if err != nil {
 		return fmt.Errorf("marshal payload: %w", err)
 	}
+	return c.SendBytes(ctx, token, body)
+}
+
+// SendBytes delivers pre-marshaled bytes, signing exactly those. Pushers
+// that extend the payload wire shape (additive contract sections outside
+// probe.PayloadData) marshal a superset struct and hand the bytes here, so
+// the signature still covers the body byte-for-byte.
+func (c *Client) SendBytes(ctx context.Context, token string, body []byte) error {
 	sig := hmac.New(sha256.New, []byte(token))
 	_, _ = sig.Write(body)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.server+"/api/ingest/agent", bytes.NewReader(body))

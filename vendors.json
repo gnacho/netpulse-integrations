@@ -55,6 +55,15 @@
       "description": "Beta read-only OPNsense API pusher for system data, interface counters, ARP, per-client traffic and explicitly configured WAN rates"
     },
     {
+      "id": "rke2",
+      "mode": "local",
+      "arches": ["amd64", "arm64"],
+      "tagPrefix": "rke2/v",
+      "binary": "rke2-pusher",
+      "target": "rke2/cmd/rke2-pusher",
+      "description": "Read-only RKE2 node pusher running on the host: system section and netIf counters from /proc, workload summary from the kube-apiserver via a read-only ServiceAccount, kubelet /pods + /stats/summary as the control-plane-outage fallback"
+    },
+    {
       "id": "routeros",
       "mode": "local",
       "arches": ["amd64"],

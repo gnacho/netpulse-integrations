@@ -1,0 +1,839 @@
+{
+ "apiVersion": "v1",
+ "kind": "PodList",
+ "items": [
+  {
+   "metadata": {
+    "name": "virt-operator-dd7496b95-wqtf6",
+    "namespace": "kubevirt",
+    "uid": "2af1ae28-da25-4ad3-a499-b21d5400cbb5",
+    "labels": {
+     "kubevirt.io": "virt-operator",
+     "name": "virt-operator",
+     "np.kubevirt.io/allow-access-cluster-services": "true",
+     "pod-template-hash": "dd7496b95",
+     "prometheus.kubevirt.io": "true"
+    },
+    "creationTimestamp": "2026-11-02T07:51:13Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "virt-operator",
+      "image": "quay.io/kubevirt/virt-operator:v1.7.3"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.108",
+    "podIPs": [
+     {
+      "ip": "10.42.0.108"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "virt-operator",
+      "ready": true,
+      "restartCount": 20,
+      "image": "quay.io/kubevirt/virt-operator:v1.7.3"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "gitlab-postgresql-0",
+    "namespace": "gitlab",
+    "uid": "9449ffb3-9948-49a3-981d-589765f4245c",
+    "labels": {
+     "app": "gitlab-postgresql",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "gitlab-postgresql-84c57db6b6",
+     "statefulset.kubernetes.io/pod-name": "gitlab-postgresql-0"
+    },
+    "creationTimestamp": "2026-11-10T22:04:27Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "postgresql",
+      "image": "postgres:17-bookworm"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.193",
+    "podIPs": [
+     {
+      "ip": "10.42.0.193"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "postgresql",
+      "ready": true,
+      "restartCount": 4,
+      "image": "docker.io/library/postgres:17-bookworm"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "damien-agent-74cdf66bf5-l6qw9",
+    "namespace": "hermes-damien",
+    "uid": "ac5e4273-e86b-40c8-b787-9d02ac94244b",
+    "labels": {
+     "app": "damien-agent",
+     "kid": "damien",
+     "pod-template-hash": "74cdf66bf5"
+    },
+    "creationTimestamp": "2026-11-18T23:30:18Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "tailscale",
+      "image": "tailscale/tailscale:stable"
+     },
+     {
+      "name": "hermes",
+      "image": "nousresearch/hermes-agent:node26.13.1"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.126",
+    "podIPs": [
+     {
+      "ip": "10.42.0.126"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "hermes",
+      "ready": true,
+      "restartCount": 6,
+      "image": "docker.io/nousresearch/hermes-agent:node26.13.1"
+     },
+     {
+      "name": "tailscale",
+      "ready": true,
+      "restartCount": 4,
+      "image": "docker.io/tailscale/tailscale:stable"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "minio-7447c8f577-9wrq7",
+    "namespace": "minio",
+    "uid": "05f85ca8-3d45-45b8-9992-7c8073900a04",
+    "labels": {
+     "app": "minio",
+     "pod-template-hash": "7447c8f577"
+    },
+    "creationTimestamp": "2026-11-22T04:06:29Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "versitygw",
+      "image": "versity/versitygw:v1.9.0"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.50",
+    "podIPs": [
+     {
+      "ip": "10.42.0.50"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "versitygw",
+      "ready": true,
+      "restartCount": 4,
+      "image": "docker.io/versity/versitygw:v1.9.0"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "cdi-uploadproxy-66b9f9cf5c-hsh4w",
+    "namespace": "cdi",
+    "uid": "e23fea1c-1b1a-46f7-bc18-c97c908b9953",
+    "labels": {
+     "app": "containerized-data-importer",
+     "app.kubernetes.io/component": "storage",
+     "app.kubernetes.io/managed-by": "cdi-operator",
+     "cdi.kubevirt.io": "cdi-uploadproxy",
+     "np.kubevirt.io/allow-access-cluster-services": "true",
+     "operator.cdi.kubevirt.io/createVersion": "v1.64.0",
+     "pod-template-hash": "66b9f9cf5c"
+    },
+    "creationTimestamp": "2026-11-02T05:53:17Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "cdi-uploadproxy",
+      "image": "quay.io/kubevirt/cdi-uploadproxy:v1.64.0"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.244",
+    "podIPs": [
+     {
+      "ip": "10.42.0.244"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "cdi-uploadproxy",
+      "ready": true,
+      "restartCount": 6,
+      "image": "quay.io/kubevirt/cdi-uploadproxy:v1.64.0"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "virt-operator-dd7496b95-ctjfw",
+    "namespace": "kubevirt",
+    "uid": "44ec91ac-4e17-4626-b71b-9ac15dd4866d",
+    "labels": {
+     "kubevirt.io": "virt-operator",
+     "name": "virt-operator",
+     "np.kubevirt.io/allow-access-cluster-services": "true",
+     "pod-template-hash": "dd7496b95",
+     "prometheus.kubevirt.io": "true"
+    },
+    "creationTimestamp": "2026-11-02T07:51:13Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "virt-operator",
+      "image": "quay.io/kubevirt/virt-operator:v1.7.3"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.31",
+    "podIPs": [
+     {
+      "ip": "10.42.0.31"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "virt-operator",
+      "ready": true,
+      "restartCount": 43,
+      "image": "quay.io/kubevirt/virt-operator:v1.7.3"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "searxng-69494d769f-6kzbm",
+    "namespace": "searxng",
+    "uid": "ca9e5b35-289a-46aa-b201-6c6db88c8678",
+    "labels": {
+     "app": "searxng",
+     "pod-template-hash": "69494d769f"
+    },
+    "creationTimestamp": "2026-11-07T18:45:53Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "searxng",
+      "image": "searxng/searxng:2025.7.4-01be261"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.88",
+    "podIPs": [
+     {
+      "ip": "10.42.0.88"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "searxng",
+      "ready": true,
+      "restartCount": 6,
+      "image": "docker.io/searxng/searxng:2025.7.4-01be261"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "wazuh-manager-0",
+    "namespace": "wazuh",
+    "uid": "67f422a3-e8ed-4fd6-81a0-5b1cbf857bb2",
+    "labels": {
+     "app": "wazuh-manager",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "wazuh-manager-77cd5f4d77",
+     "statefulset.kubernetes.io/pod-name": "wazuh-manager-0"
+    },
+    "creationTimestamp": "2026-11-27T07:30:23Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "manager",
+      "image": "docker.io/wazuh/wazuh-manager:4.14.4"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "192.168.1.5",
+    "podIPs": [
+     {
+      "ip": "192.168.1.5"
+     },
+     {
+      "ip": "2605:a601:a6eb:2000::9"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "manager",
+      "ready": true,
+      "restartCount": 1,
+      "image": "docker.io/wazuh/wazuh-manager:4.14.4"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "netpulse-75b6457fc6-mctdx",
+    "namespace": "netpulse",
+    "uid": "5429c34f-b702-483e-988a-84ae7e373232",
+    "labels": {
+     "app": "netpulse",
+     "pod-template-hash": "75b6457fc6"
+    },
+    "creationTimestamp": "2026-11-29T06:21:26Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "netpulse",
+      "image": "ghcr.io/gnacho/netpulse:2.54.0"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.192",
+    "podIPs": [
+     {
+      "ip": "10.42.0.192"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "netpulse",
+      "ready": true,
+      "restartCount": 0,
+      "image": "ghcr.io/gnacho/netpulse:2.54.0"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "unifi-7dd85cbb49-66rv7",
+    "namespace": "unifi",
+    "uid": "ba075d09-bd40-413b-8aed-3a3f123dc421",
+    "labels": {
+     "app": "unifi",
+     "pod-template-hash": "7dd85cbb49"
+    },
+    "creationTimestamp": "2026-11-02T08:47:21Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "unifi",
+      "image": "linuxserver/unifi-controller:latest"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.165",
+    "podIPs": [
+     {
+      "ip": "10.42.0.165"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "unifi",
+      "ready": true,
+      "restartCount": 6,
+      "image": "docker.io/linuxserver/unifi-controller:latest"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "authentik-postgresql-0",
+    "namespace": "authentik",
+    "uid": "8ee6c1ed-de2a-4ba0-a5cc-fb7f7abbdb3b",
+    "labels": {
+     "app.kubernetes.io/component": "primary",
+     "app.kubernetes.io/instance": "authentik",
+     "app.kubernetes.io/managed-by": "Helm",
+     "app.kubernetes.io/name": "postgresql",
+     "app.kubernetes.io/version": "18.6.0",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "authentik-postgresql-7647d6987",
+     "helm.sh/chart": "postgresql-18.8.11",
+     "statefulset.kubernetes.io/pod-name": "authentik-postgresql-0"
+    },
+    "creationTimestamp": "2026-11-10T15:45:16Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "postgresql",
+      "image": "docker.io/library/postgres:17.11-bookworm"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.30",
+    "podIPs": [
+     {
+      "ip": "10.42.0.30"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "postgresql",
+      "ready": true,
+      "restartCount": 5,
+      "image": "docker.io/library/postgres:17.11-bookworm"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "ivy-agent-7c7bdcdf46-6mfxx",
+    "namespace": "hermes-ivy",
+    "uid": "ffdd8063-831a-4efa-9342-87f718b28d10",
+    "labels": {
+     "app": "ivy-agent",
+     "kid": "ivy",
+     "pod-template-hash": "7c7bdcdf46"
+    },
+    "creationTimestamp": "2026-11-18T23:20:46Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "tailscale",
+      "image": "tailscale/tailscale:stable"
+     },
+     {
+      "name": "hermes",
+      "image": "nousresearch/hermes-agent:node26.13.1"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "hostIP": "192.168.1.5",
+    "podIP": "10.42.0.65",
+    "podIPs": [
+     {
+      "ip": "10.42.0.65"
+     }
+    ],
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "True"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "True"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "True"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "hermes",
+      "ready": true,
+      "restartCount": 6,
+      "image": "docker.io/nousresearch/hermes-agent:node26.13.1"
+     },
+     {
+      "name": "tailscale",
+      "ready": true,
+      "restartCount": 4,
+      "image": "docker.io/tailscale/tailscale:stable"
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "va-resource-fixer",
+    "namespace": "homeassistant",
+    "uid": "1111a50b-606a-4adf-a915-1f0b9e14438c",
+    "labels": {
+     "run": "va-resource-fixer"
+    },
+    "creationTimestamp": "2026-11-18T07:11:28Z"
+   },
+   "spec": {
+    "nodeName": "legion",
+    "containers": [
+     {
+      "name": "va-resource-fixer",
+      "image": "ghcr.io/home-assistant/home-assistant:stable"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Succeeded",
+    "hostIP": "192.168.1.5",
+    "conditions": [
+     {
+      "type": "PodReadyToStartContainers",
+      "status": "False"
+     },
+     {
+      "type": "Initialized",
+      "status": "True"
+     },
+     {
+      "type": "Ready",
+      "status": "False"
+     },
+     {
+      "type": "ContainersReady",
+      "status": "False"
+     },
+     {
+      "type": "PodScheduled",
+      "status": "True"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "va-resource-fixer",
+      "ready": false,
+      "restartCount": 0,
+      "image": "ghcr.io/home-assistant/home-assistant:stable"
+     }
+    ]
+   }
+  }
+ ]
+}

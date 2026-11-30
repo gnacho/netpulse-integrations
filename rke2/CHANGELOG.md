@@ -2,6 +2,13 @@
 
 ## 0.1.0 - unreleased
 
+- K8s-general naming: the pusher speaks stock Kubernetes (kube API + kubelet +
+  `/proc` only), so its env knobs are now `K8S_*` (`K8S_API_SERVER`,
+  `K8S_TOKEN_FILE`, `K8S_CA_FILE`, `K8S_NODE`, `K8S_DISPLAY_NAME`,
+  `K8S_KUBELET_URL`). Legacy `RKE2_*` spellings are still honored (new name
+  wins), so existing systemd units keep running untouched. Deployed
+  identically on RKE2, K3s and kubeadm-style clusters; managed clusters can
+  run it per node for host counters (see README).
 - `RKE2_DISPLAY_NAME`: optional fleet-row label decoupled from the k8s node
   name (which stays pinned for TLS SAN and node lookups). Fixes the row
   naming itself "legion" next to the physical host of the same name.

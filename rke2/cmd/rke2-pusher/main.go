@@ -22,15 +22,16 @@ func run(ctx context.Context) error {
 		return err
 	}
 	rcfg := rke2.Config{
-		APIServer:  envOr("RKE2_API_SERVER", "https://127.0.0.1:6443"),
-		TokenFile:  envOr("RKE2_TOKEN_FILE", "/etc/netpulse-rke2/token"),
-		CAFile:     envOr("RKE2_CA_FILE", "/etc/netpulse-rke2/ca.crt"),
-		Node:       envOr("RKE2_NODE", ""),
-		Display:    envOr("RKE2_DISPLAY_NAME", ""),
-		KubeletURL: envOr("RKE2_KUBELET_URL", "https://127.0.0.1:10250"),
+		APIServer:  envOr("K8S_API_SERVER", "RKE2_API_SERVER", "https://127.0.0.1:6443"),
+		TokenFile:  envOr("K8S_TOKEN_FILE", "RKE2_TOKEN_FILE", "/etc/netpulse-rke2/token"),
+		CAFile:     envOr("K8S_CA_FILE", "RKE2_CA_FILE", "/etc/netpulse-rke2/ca.crt"),
+		Node:       envOr("K8S_NODE", "RKE2_NODE", ""),
+		Display:    envOr("K8S_DISPLAY_NAME", "RKE2_DISPLAY_NAME", ""),
+		KubeletURL: envOr("K8S_KUBELET_URL", "RKE2_KUBELET_URL", "https://127.0.0.1:10250"),
 	}
 	// When dialing by loopback IP, pin the certificate authority to the node
-	// name: RKE2 issues the API/kubelet serving certs with the node name in
+	// name: RKE2 (and many stock distributions) issue serving certs with the
+	// node name in
 	// the SANs, not 127.0.0.1 aliases an operator might pick.
 	rcfg.TLSNode = rcfg.Node
 	poller := rke2.New(rcfg)
@@ -74,12 +75,17 @@ func run(ctx context.Context) error {
 
 // envOr reads an env var with a default. "none" disables a defaulted
 // setting (there is no way to distinguish unset from empty via the env).
-func envOr(key, def string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		if v == "none" {
-			return ""
+// Every K8S_* name also honors the legacy RKE2_* spelling, so units
+// deployed before the k8s-generalization keep running untouched: the
+// pusher speaks stock Kubernetes, RKE2 is just one brand of it.
+func envOr(newKey, legacyKey, def string) string {
+	for _, k := range []string{newKey, legacyKey} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			if v == "none" {
+				return ""
+			}
+			return v
 		}
-		return v
 	}
 	return def
 }

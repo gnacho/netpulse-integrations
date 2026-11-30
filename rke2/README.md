@@ -1,6 +1,9 @@
-# rke2 — RKE2/K3s node pusher
+# rke2 — Kubernetes node pusher (RKE2, K3s, any conformant cluster)
 
-Read-only external pusher for RKE2 (and shape-compatible K3s) nodes. The
+Read-only external pusher for Kubernetes nodes — built against RKE2, tested
+shape-compatible with K3s/kubeadm-style clusters: it speaks only the standard
+kube-apiserver and kubelet APIs plus host `/proc`, no vendor-specific
+plumbing anywhere. The
 pusher runs **on the node** as a plain static binary: node-level counters
 come from the host's own `/proc`, the workload census comes from the
 kube-apiserver through a read-only ServiceAccount, and the node's own
@@ -68,11 +71,11 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: netpulse
 subjects: [{kind: ServiceAccount, name: netpulse-pusher, namespace: default}]
 ```
 
-`RKE2_TOKEN_FILE` is re-read on every request, so a token rotation needs no
-restart. `RKE2_CA_FILE` holds the cluster CA that signed the serving certs
+`K8S_TOKEN_FILE` is re-read on every request, so a token rotation needs no
+restart. `K8S_CA_FILE` holds the cluster CA that signed the serving certs
 (re-checked on mtime for renewals). When dialing by loopback IP, the TLS
-ServerName is pinned to the node name (RKE2 issues serving certs with the
-node name in the SANs).
+ServerName is pinned to the node name (RKE2 and several distributions
+issue serving certs with the node name, not loopback aliases, in the SANs).
 
 ## Configuration (environment)
 
@@ -80,12 +83,19 @@ node name in the SANs).
 |---|---|
 | `NETPULSE_SERVER` `NETPULSE_TOKEN` `NETPULSE_SLUG` `NETPULSE_INTERVAL` | shared delivery client (interval e.g. `60s`) |
 | `NETPULSE_SERVER_FP` / `NETPULSE_CA_FILE` | server trust for the ingest endpoint |
-| `RKE2_API_SERVER` | default `https://127.0.0.1:6443` |
-| `RKE2_TOKEN_FILE` | ServiceAccount token, default `/etc/netpulse-rke2/token` |
-| `RKE2_CA_FILE` | cluster CA, default `/etc/netpulse-rke2/ca.crt` |
-| `RKE2_NODE` | node name; default `os.Hostname()` minus domain |
-| `RKE2_DISPLAY_NAME` | fleet-row display name (`board.hostname`); default = node name. Set when the node name collides with an existing host row (e.g. a facet row beside its physical host) |
-| `RKE2_KUBELET_URL` | fallback source, default `https://127.0.0.1:10250`; `none` disables |
+| `K8S_API_SERVER` | default `https://127.0.0.1:6443` |
+| `K8S_TOKEN_FILE` | ServiceAccount token, default `/etc/netpulse-rke2/token` |
+| `K8S_CA_FILE` | cluster CA, default `/etc/netpulse-rke2/ca.crt` |
+| `K8S_NODE` | node name; default `os.Hostname()` minus domain |
+| `K8S_DISPLAY_NAME` | fleet-row display name (`board.hostname`); default = node name. Set when the node name collides with an existing host row (e.g. a facet row beside its physical host) |
+| `K8S_KUBELET_URL` | fallback source, default `https://127.0.0.1:10250`; `none` disables |
+
+Every `K8S_*` name above also honors its legacy `RKE2_*` spelling (new name
+wins when both are set), so units deployed before the rename need no edit.
+
+Managed clusters (EKS/GKE): run per node for the host `/proc` counters; as an
+in-cluster pod the workload census and node object still work — only the
+host-level system section describes the pod view instead.
 
 Secret hygiene: the token never enters logs; API error bodies are truncated
 before logging and the k8s Status object does not echo credentials.

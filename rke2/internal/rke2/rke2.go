@@ -21,11 +21,11 @@ import (
 )
 
 type Config struct {
-	APIServer  string // default https://127.0.0.1:6443
-	TokenFile  string // ServiceAccount token, re-read per request
-	CAFile     string // CA that signed the API/kubelet serving certs
-	Node       string // node name; empty = os.Hostname()
-	Display    string // fleet-row display name (Board.Hostname); empty = Node
+	APIServer string // default https://127.0.0.1:6443
+	TokenFile string // ServiceAccount token, re-read per request
+	CAFile    string // CA that signed the API/kubelet serving certs
+	Node      string // node name; empty = os.Hostname()
+	Display   string // fleet-row display name (Board.Hostname); empty = Node
 
 	KubeletURL string // fallback source; "off" disables it
 	TLSNode    string // TLS ServerName when dialing by loopback IP

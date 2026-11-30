@@ -26,6 +26,7 @@ func run(ctx context.Context) error {
 		TokenFile:  envOr("RKE2_TOKEN_FILE", "/etc/netpulse-rke2/token"),
 		CAFile:     envOr("RKE2_CA_FILE", "/etc/netpulse-rke2/ca.crt"),
 		Node:       envOr("RKE2_NODE", ""),
+		Display:    envOr("RKE2_DISPLAY_NAME", ""),
 		KubeletURL: envOr("RKE2_KUBELET_URL", "https://127.0.0.1:10250"),
 	}
 	// When dialing by loopback IP, pin the certificate authority to the node

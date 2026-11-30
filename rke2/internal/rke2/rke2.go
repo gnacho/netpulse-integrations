@@ -25,6 +25,8 @@ type Config struct {
 	TokenFile  string // ServiceAccount token, re-read per request
 	CAFile     string // CA that signed the API/kubelet serving certs
 	Node       string // node name; empty = os.Hostname()
+	Display    string // fleet-row display name (Board.Hostname); empty = Node
+
 	KubeletURL string // fallback source; "off" disables it
 	TLSNode    string // TLS ServerName when dialing by loopback IP
 	Timeout    time.Duration
@@ -98,6 +100,8 @@ type Poller struct {
 	capacityCPU   int
 	capacityMemKB float64
 	cachedOSImage string
+
+	display string // Board.Hostname value (defaults to node)
 }
 
 func New(cfg Config, loggers ...*slog.Logger) *Poller {
@@ -111,6 +115,10 @@ func New(cfg Config, loggers ...*slog.Logger) *Poller {
 		if h, err := os.Hostname(); err == nil {
 			p.node = strings.SplitN(h, ".", 2)[0]
 		}
+	}
+	p.display = cfg.Display
+	if p.display == "" {
+		p.display = p.node
 	}
 	var err error
 	p.api, err = newAPIClient(apiConfig{
@@ -232,8 +240,8 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, *Workloads, erro
 	if p.cachedOSImage == "" {
 		p.cachedOSImage = osReleasePretty(p.cfg.OsRelease)
 	}
-	if model := readModel(p.cfg.DMIModel); model != "" || p.node != "" || p.cachedOSImage != "" {
-		sys.Board = &probe.BoardInfo{Hostname: p.node, Model: model, System: p.cachedOSImage}
+	if model := readModel(p.cfg.DMIModel); model != "" || p.display != "" || p.cachedOSImage != "" {
+		sys.Board = &probe.BoardInfo{Hostname: p.display, Model: model, System: p.cachedOSImage}
 		any = true
 	}
 	if any || sys.CPU != nil {

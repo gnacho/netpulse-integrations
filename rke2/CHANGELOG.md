@@ -2,6 +2,9 @@
 
 ## 0.1.0 - unreleased
 
+- `RKE2_DISPLAY_NAME`: optional fleet-row label decoupled from the k8s node
+  name (which stays pinned for TLS SAN and node lookups). Fixes the row
+  naming itself "legion" next to the physical host of the same name.
 - First slice: RKE2 node as a NetPulse external agent. System section
   (uptime, load, memory in bytes, CPU delta, thermal zone, NIC-only bps
   rates, board/os from the node object) and `/proc/net/dev` per-interface

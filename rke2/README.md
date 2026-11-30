@@ -84,6 +84,7 @@ node name in the SANs).
 | `RKE2_TOKEN_FILE` | ServiceAccount token, default `/etc/netpulse-rke2/token` |
 | `RKE2_CA_FILE` | cluster CA, default `/etc/netpulse-rke2/ca.crt` |
 | `RKE2_NODE` | node name; default `os.Hostname()` minus domain |
+| `RKE2_DISPLAY_NAME` | fleet-row display name (`board.hostname`); default = node name. Set when the node name collides with an existing host row (e.g. a facet row beside its physical host) |
 | `RKE2_KUBELET_URL` | fallback source, default `https://127.0.0.1:10250`; `none` disables |
 
 Secret hygiene: the token never enters logs; API error bodies are truncated

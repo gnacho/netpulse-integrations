@@ -23,7 +23,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gnacho/netpulse/agent/probe"
@@ -38,25 +41,27 @@ type Config struct {
 	// restart. Empty means send no cookies (tests).
 	CookieFile string
 	// RouterMAC is the gateway's own bridge MAC (br-lan). The cloud portal
-	// never returns it — only the extender RPCs and the local box API carry
-	// MACs — so it is supplied from a LAN witness (arp/neigh of the router
+	// never returns it - only the extender RPCs and the local box API carry
+	// MACs - so it is supplied from a LAN witness (arp/neigh of the router
 	// IP). It feeds SystemData.BridgeMAC, which the server uses for uplink
 	// and topology attribution; empty simply omits it.
 	RouterMAC string
 	// ExtenderClients maps an extender row slug to the MACs physically
-	// behind that unit. The cloud census only says TYPE_WIRED and never
-	// WHICH extender a client rides (the extenders expose no local API),
-	// so attribution is operator knowledge, supplied as config. The
-	// pusher uses it two ways: the gateway FDB puts each mapped MAC on an
-	// extender-specific port (the server then names the multi-MAC dist
-	// node after the agent row whose FDB contains them all), and each
-	// extender row pushes those MACs as its own FDB. Unmapped clients
-	// keep the aggregate "lan" port — an honest unknown.
+	// behind that unit. It is now the FALLBACK/override attribution:
+	// since t_bef62e67 the router-local census (Config.CensusURL) names
+	// the unit each client rides via upstreamId, and when the census
+	// answers, this map is not consulted. It keeps the deployment honest
+	// when the census is disabled or the router bus is unreachable - the
+	// pusher uses it two ways: the gateway FDB puts each mapped wired MAC
+	// on an extender-specific port (the server then names the multi-MAC
+	// dist node after the agent row whose FDB contains them all), and
+	// each extender row pushes those MACs as its own FDB. Unmapped
+	// clients keep the aggregate "lan" port - an honest unknown.
 	ExtenderClients map[string][]string
 	// SessionPingURL is the portal navigation surface that re-mints the
 	// session cookie pair. Measured live (2026-11-27): the JSON RPCs carry
 	// NO Set-Cookie at all, while GET/HEAD of the SPA document re-issues
-	// "__session__0/1" with a fresh Max-Age=86400 on every single load —
+	// "__session__0/1" with a fresh Max-Age=86400 on every single load -
 	// that is how a browser session slides for days while a pure-RPC
 	// client dies at the original 24 h mint. The poller HEADs this URL
 	// once per cycle and persists the rotation, so the session never
@@ -65,14 +70,41 @@ type Config struct {
 	SessionPingURL string
 	// HTTPClient is optional (tests).
 	HTTPClient *http.Client
+	// CensusURL is the router's LAN management root for the client
+	// census (data_repo.webinfo.get_topology over /ubus, see census.go).
+	// Empty means the default https://192.168.1.1; "off" (main.go maps
+	// it) disables the census entirely, restoring the pure-cloud model
+	// where GFIBER_EXTENDER_CLIENTS is the only attribution source.
+	// The census is best-effort: unreachable or denied means the unit
+	// rows fall back to the static ExtenderClients map.
+	CensusURL string
+}
+
+// SessionError reports a portal rejection that only a fresh login can cure:
+// measured deaths arrive as 401 or 403 on the RPCs. The pusher loop treats
+// it as the autoheal trigger; every other failure is a transient vendor
+// problem the next cycle rides out.
+type SessionError struct {
+	Path string
+	Code int
+}
+
+func (e *SessionError) Error() string {
+	return fmt.Sprintf("gfiber: %s: session expired (HTTP %d): re-run the one-time-code login or let autoheal re-mint", e.Path, e.Code)
 }
 
 type Poller struct {
-	base  string
-	cfg   Config
-	http  *http.Client
-	log   *slog.Logger
-	units []Unit // last successful extender decode, for per-row pushes
+	base   string
+	cfg    Config
+	http   *http.Client
+	census *censusClient
+	log    *slog.Logger
+	units  []Unit        // last successful extender decode, for per-row pushes
+	rpcs   atomic.Uint64 // successful portal RPCs since the last re-mint (ledger signal)
+
+	// lastCensus indexes the most recent router-local census by upstream
+	// unit MAC (nil until a census answers).
+	lastCensus map[string][]CensusRow
 }
 
 func New(cfg Config, loggers ...*slog.Logger) *Poller {
@@ -88,7 +120,11 @@ func New(cfg Config, loggers ...*slog.Logger) *Poller {
 	if len(loggers) > 0 && loggers[0] != nil {
 		log = loggers[0]
 	}
-	return &Poller{base: strings.TrimSuffix(base, "/"), cfg: cfg, http: hc, log: log}
+	var census *censusClient
+	if cfg.CensusURL != "off" {
+		census = newCensusClient(cfg.CensusURL, cfg.RouterMAC, hc)
+	}
+	return &Poller{base: strings.TrimSuffix(base, "/"), cfg: cfg, http: hc, census: census, log: log}
 }
 
 // ---- wire types (only the fields this pusher consumes) ----
@@ -150,7 +186,7 @@ type deviceTopoEntry struct {
 
 // extenderTopoResp is the mesh-extender roster. Each unit becomes its own
 // NetPulse fleet row (the portal's aggregate FDB cannot say WHICH extender a
-// client rides behind, so the honest model is one row per physical unit —
+// client rides behind, so the honest model is one row per physical unit -
 // ghost-free by construction). Only the fields the row needs are decoded.
 type extenderTopoResp struct {
 	ExtenderComponentStatus string          `json:"extenderComponentStatus"`
@@ -181,17 +217,25 @@ type extenderEntry struct {
 // "gfiber-" + nickname (lowercased, spaces to dashes); the delivery token for
 // each slug is supplied by the caller (one agent token per row on the server).
 type Unit struct {
-	Slug     string
-	Nickname string
-	MAC      string
-	Backhaul string   // "wifi" | "cable" | "" (unknown)
-	Clients  []string // attributed client MACs (operator config), uppercase
-	Payload  probe.PayloadData
+	Slug       string
+	Nickname   string
+	MAC        string
+	Backhaul   string   // "wifi" | "cable" | "" (unknown)
+	Clients    []string // attributed client MACs, uppercase (census, else operator config)
+	FromCensus bool     // Clients came from the router-local census, not the static map
+	Payload    probe.PayloadData
 }
 
 // Units returns the extender rows from the most recent successful Poll
 // (nil until the first poll has decoded the roster).
 func (p *Poller) Units() []Unit { return p.units }
+
+// RPCs counts successful portal RPC calls since the last ResetRPCs - the
+// "endpoint count" a re-mint row records about the session it replaces.
+func (p *Poller) RPCs() uint64 { return p.rpcs.Load() }
+
+// ResetRPCs zeroes the counter and returns the value it held.
+func (p *Poller) ResetRPCs() uint64 { return p.rpcs.Swap(0) }
 
 // ---- client ----
 
@@ -299,7 +343,7 @@ func (p *Poller) persistCookies(res *http.Response) {
 }
 
 // slideSession performs one portal-document HEAD and persists any rotated
-// cookies. Best-effort: a failed ping never fails the poll — the RPCs behind
+// cookies. Best-effort: a failed ping never fails the poll - the RPCs behind
 // it either still ride the current session or report the honest 401.
 func (p *Poller) slideSession(ctx context.Context) {
 	if p.cfg.SessionPingURL == "" {
@@ -341,11 +385,12 @@ func (p *Poller) get(ctx context.Context, path string, out any) error {
 	defer res.Body.Close()
 	p.persistCookies(res)
 	switch {
-	case res.StatusCode == http.StatusUnauthorized:
-		return fmt.Errorf("gfiber: %s: session expired (401): re-run the one-time-code login and refresh the cookie file", path)
+	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+		return &SessionError{Path: path, Code: res.StatusCode}
 	case res.StatusCode != http.StatusOK:
 		return fmt.Errorf("gfiber: %s: HTTP %d", path, res.StatusCode)
 	}
+	p.rpcs.Add(1)
 	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
 	if err != nil {
 		return fmt.Errorf("gfiber: %s: read: %w", path, err)
@@ -471,21 +516,103 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	} else {
 		applyDeviceTopology(data, &tp)
 	}
+	// Router-local bus: one anonymous session, paced reads of the client
+	// census, the WAN truth (addresses + jack link speed + whole-mesh
+	// topology), and the gateway radios. Best-effort per section - a dead
+	// or denied bus falls the unit rows back to the static map, leaves the
+	// wan/wireless sections absent, and the cloud push stands on its own
+	// either way.
+	var censusRows []CensusRow
+	var bs boxStatus
+	if p.census != nil {
+		bs = p.census.status(ctx)
+		if bs.err != nil {
+			p.log.Warn("gfiber: router-local census unavailable, extender attribution falls back to static map", "err", bs.err)
+		} else {
+			censusRows = bs.rows
+			p.log.Debug("gfiber: router-local census", "rows", len(bs.rows))
+		}
+		if bs.wanErr != nil {
+			p.log.Warn("gfiber: router-local WAN unavailable", "err", bs.wanErr)
+		} else if bs.wan != nil {
+			// Decoration first, WAN labelling last: both write
+			// fdb.ports, and applyWan's "WAN" label on the uplink jack
+			// is the one that must survive.
+			gw := p.meshGateway(bs.wan)
+			applyUnitExtras(data, gw)
+			applyWan(data, bs.wan)
+			p.log.Info("gfiber: box WAN", "ipv4", bs.wan.IPv4, "mask", netmaskCIDR(bs.wan.IPv4Net),
+				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan), "mesh_units", len(bs.wan.Mesh))
+			if gw != nil {
+				p.log.Info("gfiber: gateway mesh row", "mac", gw.MAC, "ipv6", strings.Join(gw.IPv6, ","),
+					"jacks", len(gw.Jacks), "bssids", len(gw.Bssids), "iface_macs", len(gw.IfaceMACs))
+			}
+		}
+		if bs.wifiErr != nil {
+			p.log.Warn("gfiber: router-local radios unavailable", "err", bs.wifiErr)
+		} else {
+			var gwRows []CensusRow
+			if gw := p.meshGateway(bs.wan); gw != nil { // bs.wan nil-safe inside
+				for _, r := range censusRows {
+					if strings.EqualFold(r.Upstream, gw.MAC) && !r.IsUnitSelf {
+						gwRows = append(gwRows, r)
+					}
+				}
+			}
+			applyRadios(data, bs.wifi, gwRows)
+			var bands []string
+			for _, w := range bs.wifi {
+				if w.Enabled && w.Up {
+					bands = append(bands, w.Band)
+				}
+			}
+			p.log.Info("gfiber: box radios", "networks", len(bs.wifi), "up_bands", strings.Join(bands, ","))
+		}
+		v6only := censusV6Only(data, censusRows)
+		p.logFreeDecodes(censusRows, v6only)
+	}
 	var et extenderTopoResp
 	if err := p.get(ctx, "network-mgt/v2/portal/api/v1/getextenderstopology", &et); err != nil {
 		p.log.Warn("gfiber: extender roster unavailable", "err", err)
 	} else {
-		p.units = p.buildUnits(&et)
+		p.lastCensus = nil
+		for _, r := range censusRows {
+			if r.Upstream == "" || r.IsUnitSelf {
+				continue
+			}
+			if p.lastCensus == nil {
+				p.lastCensus = map[string][]CensusRow{}
+			}
+			p.lastCensus[r.Upstream] = append(p.lastCensus[r.Upstream], r)
+		}
+		p.units = p.buildUnits(&et, censusRows, bs.wan)
 	}
-	// Attribute configured extender clients on the gateway FDB: a wired
+	// Attribute clients behind an extender on the gateway FDB: a WIRED
 	// MAC behind unit X moves to an extender-specific port, which the
 	// server renders as a dist node NAMED after that unit's agent row
-	// (its FDB contains the same MACs). Unmapped clients stay "lan".
+	// (its FDB contains the same MACs). Wireless clients keep the
+	// aggregate "lan" port on the gateway row - their unit attribution
+	// rides the unit rows (FDB + band + signal), and the census bands
+	// already populate their gateway wirelessSide. Unmapped clients stay
+	// "lan" - an honest unknown.
 	if data.FDB != nil {
-		for _, u := range p.units {
-			for _, mac := range u.Clients {
-				if port, ok := data.FDB.MACs[mac]; ok && port == "lan" {
-					data.FDB.MACs[mac] = extenderPort(u.Slug)
+		if censused := len(p.units) > 0 && p.units[0].FromCensus; censused {
+			for _, u := range p.units {
+				for _, r := range p.censusClients(u.MAC) {
+					if !r.Ethernet {
+						continue
+					}
+					if port, ok := data.FDB.MACs[r.MAC]; ok && port == "lan" {
+						data.FDB.MACs[r.MAC] = extenderPort(u.Slug)
+					}
+				}
+			}
+		} else {
+			for _, u := range p.units {
+				for _, mac := range u.Clients {
+					if port, ok := data.FDB.MACs[mac]; ok && port == "lan" {
+						data.FDB.MACs[mac] = extenderPort(u.Slug)
+					}
 				}
 			}
 		}
@@ -493,16 +620,114 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	return data, nil
 }
 
+// censusClients returns the census rows attributed to a unit MAC (nil
+// when the census did not answer or the unit is unknown to it).
+func (p *Poller) censusClients(unitMAC string) []CensusRow {
+	if p.lastCensus == nil {
+		return nil
+	}
+	return p.lastCensus[strings.ToUpper(unitMAC)]
+}
+
+// meshGateway returns the gateway's own row of a decoded mesh: the row
+// keyed by the configured RouterMAC, else the row carrying the census
+// address. Nil-safe on a nil WanStatus (WAN probe failed this cycle).
+func (p *Poller) meshGateway(wan *WanStatus) *MeshUnit {
+	if wan == nil || len(wan.Mesh) == 0 {
+		return nil
+	}
+	if p.census != nil {
+		return p.census.meshSelfRow(wan.Mesh)
+	}
+	return nil
+}
+
+// meshRowFor returns a mesh unit by MAC.
+func meshRowFor(wan *WanStatus, unitMAC string) *MeshUnit {
+	if wan == nil {
+		return nil
+	}
+	return unitExtrasFromMesh(wan.Mesh, unitMAC)
+}
+
+// logFreeDecodes journals what the free census decodes produced this
+// cycle: the device-type taxonomy and the PHY-rate Wi-Fi generations.
+// Neither has a contract home yet (named upstream proposals, t_690b555c)
+// - the journal is the evidence trail until gnacho/netpulse grows slots.
+// v6only is the census population without any ARP address this cycle:
+// journaled here instead of pushed, per the contract-slot rule above.
+func (p *Poller) logFreeDecodes(rows []CensusRow, v6only int) {
+	if len(rows) == 0 {
+		return
+	}
+	types := map[string]int{}
+	protos := map[string]int{}
+	v6 := 0
+	for _, r := range rows {
+		if r.IsUnitSelf {
+			continue
+		}
+		t := r.Type
+		if t == "" {
+			t = "unknown"
+		}
+		types[t]++
+		if r.IPv6 != "" {
+			v6++
+		}
+		ph := max(r.PhyUpMbps, r.PhyDownMbps)
+		if g := censusProtocol(ph); g != "" {
+			protos[g]++
+		}
+	}
+	p.log.Info("gfiber: census free decodes",
+		"types", fmtSmap(types), "wifi_generations", fmtSmap(protos),
+		"clients_v6", v6, "clients_v6only", v6only)
+}
+
+// fmtSmap renders a small counter map for the journal, sorted by key.
+func fmtSmap(m map[string]int) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var sb strings.Builder
+	for i, k := range keys {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString(k)
+		sb.WriteString("=")
+		sb.WriteString(strconv.Itoa(m[k]))
+	}
+	return sb.String()
+}
+
 // extenderPort names the gateway FDB port standing for one extender unit.
 func extenderPort(slug string) string { return "ext-" + strings.TrimPrefix(slug, "gfiber-") }
 
 // buildUnits renders each portal extender as a standalone row payload. The
-// portal reports firmware only as an in-progress boolean — same label the
+// portal reports firmware only as an in-progress boolean - same label the
 // gateway row uses. Software version has no neutral contract home for
 // external pushers, so it stays in the portal (contract-gap note on file).
-// Configured clients (Config.ExtenderClients) ride along as the row's FDB;
-// a MAC claimed by two units keeps the first roster entry.
-func (p *Poller) buildUnits(et *extenderTopoResp) []Unit {
+//
+// Attribution (t_bef62e67): when the router-local census answered, each
+// client's upstreamId names the unit it rides - the unit row then pushes
+// that full client set as its FDB, with the per-station band hint
+// (WirelessSide) and signal map (Wireless.Clients) the census carries.
+// Without a census the row falls back to Config.ExtenderClients. A MAC
+// claimed by two units keeps the first roster entry.
+func (p *Poller) buildUnits(et *extenderTopoResp, censusRows []CensusRow, wan *WanStatus) []Unit {
+	// Index census rows by upstream unit MAC.
+	byUnit := map[string][]CensusRow{}
+	for _, r := range censusRows {
+		if r.Upstream == "" || r.IsUnitSelf {
+			continue
+		}
+		byUnit[r.Upstream] = append(byUnit[r.Upstream], r)
+	}
+	censusOn := p.census != nil && len(censusRows) > 0
 	claimed := map[string]bool{}
 	units := make([]Unit, 0, len(et.ExtenderTopology))
 	for _, e := range et.ExtenderTopology {
@@ -515,13 +740,36 @@ func (p *Poller) buildUnits(et *extenderTopoResp) []Unit {
 			Nickname: nick,
 			MAC:      strings.ToUpper(strings.TrimSpace(e.Detailed.MACAddr)),
 		}
-		for _, mac := range p.cfg.ExtenderClients[u.Slug] {
-			mac = strings.ToUpper(strings.TrimSpace(mac))
-			if mac == "" || claimed[mac] {
-				continue
+		var wirelessSide map[string]string
+		var clients map[string]probe.WirelessClient
+		if censusOn && u.MAC != "" {
+			u.FromCensus = true // honest empty when the census names no client for this unit
+			for _, r := range byUnit[u.MAC] {
+				if claimed[r.MAC] {
+					continue
+				}
+				claimed[r.MAC] = true
+				u.Clients = append(u.Clients, r.MAC)
+				if r.Band == "" {
+					continue
+				}
+				if wirelessSide == nil {
+					wirelessSide = map[string]string{}
+					clients = map[string]probe.WirelessClient{}
+				}
+				wirelessSide[r.MAC] = r.Band
+				clients[r.MAC] = probe.WirelessClient{SignalDbm: r.SignalDbm, Band: r.Band, SSID: r.SSID}
 			}
-			claimed[mac] = true
-			u.Clients = append(u.Clients, mac)
+		}
+		if !u.FromCensus {
+			for _, mac := range p.cfg.ExtenderClients[u.Slug] {
+				mac = strings.ToUpper(strings.TrimSpace(mac))
+				if mac == "" || claimed[mac] {
+					continue
+				}
+				claimed[mac] = true
+				u.Clients = append(u.Clients, mac)
+			}
 		}
 		switch e.Detailed.ConnectionType {
 		case "TYPE_WIRED":
@@ -545,8 +793,16 @@ func (p *Poller) buildUnits(et *extenderTopoResp) []Unit {
 			for _, mac := range u.Clients {
 				fdb[mac] = "lan"
 			}
-			u.Payload.FDB = &probe.FDBData{MACs: fdb}
+			u.Payload.FDB = &probe.FDBData{MACs: fdb, WirelessSide: wirelessSide}
 		}
+		if len(clients) > 0 {
+			u.Payload.Wireless = &probe.WirelessData{Clients: clients}
+		}
+		// Mesh decoration from the shared network.topology decode: the
+		// unit's own ethernet ports, BSSIDs and interface MACs ride its
+		// row (t_690b555c). Nil mesh (bus dead this cycle) leaves the
+		// cloud-built payload untouched.
+		applyUnitExtras(&u.Payload, meshRowFor(wan, u.MAC))
 		units = append(units, u)
 	}
 	return units

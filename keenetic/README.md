@@ -64,7 +64,8 @@ window that every request extends) stays open across cycles. A steady cycle
 authenticates once per router and then walks with the issued session cookie;
 when the router closes the session anyway (idle gap, reboot), the next 401
 re-authenticates once, transparently. A 401/403 on the authentication POST
-is the credential verdict (terminal - the supervisor disables the unit);
+is the credential verdict (terminal - the supervisor pauses the unit with
+an exponential backoff);
 any other status (429, 5xx) is a transient server condition that fails the
 cycle like a network error and is retried.
 
@@ -179,11 +180,15 @@ never commit it.
 
 ## Limits and failure behaviour
 
-- Credential rejection is terminal: the poller stops with an alert instead
-  of retrying, so a wrong password cannot trip the router's brute-force
-  protection. Fix the credentials and restart the service. In fleet mode the
-  scope is per unit: a rejection by the CONTROLLER (the mesh report, the
-  hotspot DB) stops the fleet, while a rejection by one member's own RCI -
+- Credential rejection is terminal: the poller logs an alert and pauses
+  instead of retrying every cycle, which keeps a wrong password from
+  hammering the router's brute-force protection (fewer failed logins, not a
+  guarantee). The pause starts at 5 minutes and doubles up to 1 hour; a good
+  poll resets it, so a router that rejected the login only while rebooting
+  is picked up again by itself. The credentials are read once at start:
+  after fixing them, restart the service. In fleet
+  mode the scope is per unit: a rejection by the CONTROLLER (the mesh report,
+  the hotspot DB) pauses the fleet, while a rejection by one member's own RCI -
   a KeeneticOS member keeps its own user list - fails only that unit, which
   is then retried no sooner than 15 minutes later; the rest of the fleet
   keeps reporting.

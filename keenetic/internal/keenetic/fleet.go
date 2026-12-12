@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gnacho/netpulse-integrations/internal/backoff"
 	"github.com/gnacho/netpulse-integrations/keenetic/internal/keeneticapi"
 	"github.com/gnacho/netpulse-integrations/keenetic/internal/translate"
 	"github.com/gnacho/netpulse/agent/probe"
@@ -32,6 +33,10 @@ type Unit struct {
 type Fleet struct {
 	poller *Poller
 	units  []Unit
+	// TerminalBackoff paces the retries after the controller rejected the
+	// credentials. The zero value uses the shared defaults (5 minutes
+	// doubling up to 1 hour).
+	TerminalBackoff backoff.Terminal
 }
 
 // NewFleet validates the units and returns a fleet poller.
@@ -109,7 +114,7 @@ func (f *Fleet) PollAll(ctx context.Context) []UnitResult {
 	members, err := f.poller.fetchMembers(ctx, api)
 	if err != nil {
 		// Terminal (credential rejection): every unit fails this cycle
-		// with the same error, and Run stops.
+		// with the same error, and Run pauses the fleet.
 		for _, u := range f.units {
 			results = append(results, UnitResult{Unit: u, Err: err})
 		}
@@ -120,7 +125,7 @@ func (f *Fleet) PollAll(ctx context.Context) []UnitResult {
 	meshHotspot, hsErr := f.poller.meshHotspotDB(ctx, api)
 	if hsErr != nil {
 		// Terminal (credential rejection): every unit fails this cycle
-		// with the same error, and Run stops.
+		// with the same error, and Run pauses the fleet.
 		for _, u := range f.units {
 			results = append(results, UnitResult{Unit: u, Err: hsErr})
 		}
@@ -142,8 +147,9 @@ type PushFunc func(ctx context.Context, unit Unit, data *probe.PayloadData) erro
 // Run cycles PollAll at the interval until ctx is cancelled: poll all units,
 // push each payload under its own slug. Collection and push failures are
 // logged per unit and retried on the next cycle. A credential rejection by
-// the controller stops the fleet (the unifi rule: never hammer the router's
-// brute-force protection); a rejection by ONE member fails only that unit,
+// the controller pauses the whole fleet with TerminalBackoff (the shared
+// rule: do not hammer the router's brute-force protection, but do not stop
+// for good either, #102); a rejection by ONE member fails only that unit,
 // which is then retried no sooner than memberAuthRetry later.
 func (f *Fleet) Run(ctx context.Context, interval time.Duration, push PushFunc) error {
 	if interval <= 0 {
@@ -152,9 +158,12 @@ func (f *Fleet) Run(ctx context.Context, interval time.Duration, push PushFunc) 
 	if push == nil {
 		return errFleet("push is required")
 	}
+	retry := f.TerminalBackoff
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
+		rejected := false
+		polled := false
 		for _, res := range f.PollAll(ctx) {
 			slug := res.Unit.Slug
 			if res.Err != nil {
@@ -175,17 +184,33 @@ func (f *Fleet) Run(ctx context.Context, interval time.Duration, push PushFunc) 
 				}
 				var auth *keeneticapi.AuthError
 				if errors.As(res.Err, &auth) {
-					slog.Error("ALERT: keenetic credentials rejected; fleet stopped, correct the password and restart", "slug", slug)
-					return nil
+					// The controller's rejection fails every unit with the
+					// same error: one ALERT for the cycle is enough.
+					rejected = true
+					break
 				}
 				slog.Error("keenetic: poll failed", "slug", slug, "err", res.Err)
 				continue
 			}
+			polled = true
 			if err := push(ctx, res.Unit, res.Data); err != nil {
 				slog.Error("keenetic: push failed", "slug", slug, "err", err)
 			} else {
 				slog.Info("keenetic: pushed", "slug", slug)
 			}
+		}
+		if rejected {
+			delay := retry.Next()
+			slog.Error("ALERT: keenetic credentials rejected by the controller; fleet paused, correct the password if this repeats",
+				"retry_in", delay.String())
+			if !backoff.Wait(ctx, delay) {
+				return nil
+			}
+			ticker.Reset(interval)
+			continue
+		}
+		if polled {
+			retry.Reset()
 		}
 		select {
 		case <-ctx.Done():

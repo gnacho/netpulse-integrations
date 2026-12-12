@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse-integrations/internal/backoff"
 	"github.com/gnacho/netpulse-integrations/internal/pusher"
 	"github.com/gnacho/netpulse-integrations/unifi"
 	"github.com/gnacho/netpulse/agent/probe"
@@ -21,22 +22,31 @@ func unifiPusherConfig(server string) pusher.Config {
 }
 
 // End to end against the real poller: a controller that rejects the
-// credentials must stop the pusher after one login attempt. Retrying the same
-// failed login every cycle can trip the controller's brute-force protection.
-func TestRunStopsAfterRejectedLogin(t *testing.T) {
+// credentials must not get a login every cycle, because retrying the same
+// failed login can trip its brute-force protection. The pusher pauses with a
+// doubling backoff instead and tries again later, so a console that rejected
+// the login only while it was updating is picked up without a restart (#102).
+func TestRunBacksOffAfterRejectedLogin(t *testing.T) {
 	var logins atomic.Int64
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/proxy/network/api/auth/login", func(w http.ResponseWriter, _ *http.Request) {
-		logins.Add(1)
+		if logins.Add(1) >= 3 {
+			cancel()
+		}
 		http.Error(w, "invalid credentials", http.StatusUnauthorized)
 	})
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
+	cfg := unifiPusherConfig("http://127.0.0.1:1")
+	cfg.TerminalBackoff = backoff.Terminal{Initial: 50 * time.Millisecond, Max: time.Second}
 	poller := unifi.New(unifi.Config{Host: ts.URL})
+	start := time.Now()
 	done := make(chan error, 1)
 	go func() {
-		done <- pusher.Run(context.Background(), unifiPusherConfig("http://127.0.0.1:1"), pusher.FromData(poller.Poll))
+		done <- pusher.Run(ctx, cfg, pusher.FromData(poller.Poll))
 	}()
 	select {
 	case err := <-done:
@@ -44,10 +54,15 @@ func TestRunStopsAfterRejectedLogin(t *testing.T) {
 			t.Fatalf("Run: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not stop after a rejected login")
+		t.Fatalf("Run did not retry the login after the backoff (logins: %d)", logins.Load())
 	}
-	if got := logins.Load(); got != 1 {
-		t.Fatalf("login endpoint hit %d times, want 1", got)
+	// Three logins with a 20 ms interval would take 40 ms when retried every
+	// cycle; with the backoff they are 50 ms and 100 ms apart.
+	if elapsed := time.Since(start); elapsed < 150*time.Millisecond {
+		t.Fatalf("three logins in %v: the rejection was retried every cycle", elapsed)
+	}
+	if got := logins.Load(); got != 3 {
+		t.Fatalf("login endpoint hit %d times, want 3", got)
 	}
 }
 

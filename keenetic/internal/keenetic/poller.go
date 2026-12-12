@@ -273,14 +273,14 @@ func (e *MemberAuthError) Error() string {
 func (e *MemberAuthError) Unwrap() error { return e.Err }
 
 // Terminal marks MemberAuthError for the shared pusher loop's
-// stop-on-terminal rule: in the single-unit shape the rejected member IS the
-// unit, so the supervisor disables it like any credential rejection.
+// back-off-on-terminal rule: in the single-unit shape the rejected member IS
+// the unit, so the supervisor pauses it like any credential rejection.
 func (e *MemberAuthError) Terminal() bool { return true }
 
 // fetchMembers reads show/mws/member from the given client. A 404 (no mesh
 // component, or an extender) yields an empty map; other failures are logged
 // and also yield an empty map - EXCEPT a credential rejection, which
-// propagates: the fleet must stop instead of hammering the router.
+// propagates so the fleet can back off before retrying.
 func (p *Poller) fetchMembers(ctx context.Context, api *keeneticapi.Client) (map[string]translate.MemberInfo, error) {
 	raw, _, err := api.TryGet(ctx, "show/mws/member")
 	if err == nil {

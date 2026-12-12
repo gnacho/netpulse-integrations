@@ -41,7 +41,8 @@ type fakeRCI struct {
 	// authPOST counts POST /auth attempts.
 	authPOST int
 	// rejectAuth forces every POST /auth to answer 401 (terminal-error test).
-	rejectAuth bool
+	rejectAuth      bool
+	rejectFirstAuth bool // Simulate a controller recovering after one rejection.
 	// deny forces /rci/<path> to answer 401 even with a valid session: a
 	// credential revoked mid-cycle (the client's transparent re-auth then
 	// still fails, which is the AuthError the poller must not swallow).
@@ -97,7 +98,7 @@ func newFakeRCI(t *testing.T, fixtureDir string, extender bool) *fakeRCI {
 			w.WriteHeader(http.StatusUnauthorized)
 		case http.MethodPost:
 			f.authPOST++
-			if f.rejectAuth {
+			if f.rejectAuth || (f.rejectFirstAuth && f.authPOST == 1) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}

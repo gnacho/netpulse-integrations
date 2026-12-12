@@ -101,12 +101,15 @@ connection, not NetPulse HTTPS. Restrict the config file to the service
 account (`chmod 600`); it contains both credentials. Credentials and session
 cookies are never logged.
 
-If Bbox rejects the login or a re-authenticated session, the pusher stops
-without another login attempt. This avoids repeatedly submitting a bad
-password and triggering Bbox protected mode. It writes an error-level `ALERT`
-to the service journal; the existing NetPulse push contract has no endpoint
-for a pusher to create a UI alert. Correct the password and restart the
-`netpulse-integrations` service to resume polling.
+If Bbox rejects the login or a re-authenticated session, the poller pauses
+instead of logging in again next cycle. This cuts the number of bad-password
+submissions that could trigger Bbox protected mode, without guaranteeing it
+never trips. It writes an error-level `ALERT` to the service journal on every
+attempt; the existing NetPulse push contract has no endpoint for a pusher to
+create a UI alert. The pause starts at 5 minutes and doubles up to 1 hour,
+and a good poll resets it, so a Bbox that rejected the login only while it
+was rebooting is picked up again by itself. The password is read once at
+start: after correcting it, restart the `netpulse-integrations` service.
 
 Build and run the shared supervisor from the repository root:
 

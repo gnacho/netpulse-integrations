@@ -5,6 +5,13 @@ follows Keep a Changelog and semantic versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- A rejected login no longer stops the poller until a restart. It logs the
+  ALERT and retries after an exponential backoff (5 minutes doubling up to
+  1 hour, reset by a good poll) (#102). A changed password still needs a
+  restart: the configuration is read once at start.
+
 ## [0.1.2] - 2026-11-15
 
 ### Fixed

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A terminal credential rejection pauses the unit (or, in fleet mode, the
+  whole fleet when the controller rejects) with an exponential backoff
+  (5 minutes doubling up to 1 hour, reset by a good poll) instead of stopping
+  it until a restart (#102). The fleet logs one ALERT per attempt. A member's
+  own rejection keeps its 15-minute cooldown.
+
 ## 0.1.8 - 2026-11-28
 
 - A credential rejection in fleet mode is scoped per unit: a member whose

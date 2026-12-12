@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func boolPtr(v bool) *bool { return &v }
@@ -551,5 +552,67 @@ func TestSiteQueryAuthOnEveryPrefixIsTerminal(t *testing.T) {
 	terminal, ok := err.(interface{ Terminal() bool })
 	if !ok || !terminal.Terminal() {
 		t.Fatalf("a session rejected on every prefix must stay terminal, got: %v", err)
+	}
+}
+
+// A 401 from one login path is not a credential verdict while another path
+// could not answer at all. UniFi OS always rejects the proxy and legacy paths
+// with 401, so a timeout, a 5xx or a 429 on /api/auth/login during a console
+// update or reboot was reported as rejected credentials and stopped the
+// pusher (#102). Those cases must stay retryable.
+func TestLoginInconclusiveAnswerIsNotARejection(t *testing.T) {
+	cases := []struct {
+		name   string
+		answer func(http.ResponseWriter)
+		want   string
+	}{
+		{"timeout", func(http.ResponseWriter) { time.Sleep(300 * time.Millisecond) }, "/api/auth/login -> "},
+		{"service unavailable", func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }, "/api/auth/login -> 503"},
+		{"bad gateway", func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) }, "/api/auth/login -> 502"},
+		{"rate limited", func(w http.ResponseWriter) { w.WriteHeader(http.StatusTooManyRequests) }, "/api/auth/login -> 429"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/auth/login" {
+					tc.answer(w)
+					return
+				}
+				http.Error(w, "invalid credentials", http.StatusUnauthorized)
+			}))
+			defer ts.Close()
+			c, err := newController(Config{User: "u", Password: "p", Timeout: 100 * time.Millisecond}, ts.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = c.login(context.Background())
+			if err == nil {
+				t.Fatal("login must fail")
+			}
+			var authErr *AuthenticationError
+			if errors.As(err, &authErr) {
+				t.Fatalf("an inconclusive answer must stay retryable, got terminal: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "/proxy/network/api/auth/login -> 401") {
+				t.Fatalf("error must list every attempt, got: %v", err)
+			}
+		})
+	}
+}
+
+// When every login path answers and they all reject, it is still a terminal
+// credential rejection.
+func TestLoginRejectedOnEveryPathIsTerminal(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "invalid credentials", http.StatusUnauthorized)
+	}))
+	defer ts.Close()
+	c, err := newController(Config{User: "u", Password: "p"}, ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var authErr *AuthenticationError
+	if err := c.login(context.Background()); !errors.As(err, &authErr) {
+		t.Fatalf("rejection on every path must be terminal, got %T: %v", err, err)
 	}
 }

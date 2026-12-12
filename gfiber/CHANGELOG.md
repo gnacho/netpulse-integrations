@@ -1,5 +1,31 @@
 # Changelog - gfiber
 
+## 0.6.0
+
+- **Jack misattribution retired (t_5e0aa78a).** The Wi-Fi 7 gateway
+  (GRBE331C fw 1.1.6 + GOXP330C jack) does not expose its WAN interface on
+  the anonymous bus - the single ETHER row is the LAN bridge. The old
+  "exactly one up interface = the fiber jack" heuristic (true on the
+  pre-Wi-Fi-7 router) labelled that LAN port "WAN @ 2.5 Gbps", a claim the
+  chairman's 8276/8501 Mbps router speedtest disproves. The row is now
+  labelled honestly ("LAN bridge", negotiated speed kept), `wan.port` stays
+  an empty unknown, and `WanStatus.Jack` is nil by design.
+- **Fiber Jack panel truth added.** New cloud RPC `getonttopology` (batched
+  with the other portal calls, best-effort) supplies the jack's identity and
+  PLAN caps; the gateway row's port list gains a `fiber-jack` entry
+  ("Fiber Jack · GOXP330C · plan 8/8 Gbps/8 Gbps", up = component GREEN).
+  Plan caps are never presented as a negotiated link - the jack↔router
+  10GbE attachment is spec, not a readable measurement (Speed stays empty;
+  the server-computed summary-card plan field is not forced).
+- **WAN IPv6 emitted (netpulse#2226).** The contract's `wan.ipv6` slot
+  landed 2026-12-02 (#2274 contract, #2276 agent); the pusher already
+  decoded the box's delegated prefix each cycle and `applyWan` now maps it
+  onto `Wan.IPv6` (omitempty keeps the field absent when the ISP offers
+  none). `github.com/gnacho/netpulse/agent` bumped to the #2276 commit
+  (v1.5.8-0.20261202152122-37999277fe63).
+- Journal: `gfiber: fiber jack panel` line per cycle; `jack` field now reads
+  "link not exposed on anon bus".
+
 ## 0.5.0
 
 - The mesh row-up (atlas batch 2): `network.topology` is now decoded for

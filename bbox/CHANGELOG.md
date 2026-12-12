@@ -3,7 +3,7 @@
 Notable changes to the Bbox integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
-## [Unreleased]
+## [0.1.3] - 2026-12-12
 
 ### Changed
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9 - 2026-12-12
 
 - A terminal credential rejection pauses the unit (or, in fleet mode, the
   whole fleet when the controller rejects) with an exponential backoff

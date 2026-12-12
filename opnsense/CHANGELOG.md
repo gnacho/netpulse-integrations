@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.0-beta.6] - 2026-12-12
+
+- A credential rejection (HTTP 401 or 403) no longer stops the pusher until a
+  restart: it logs the ALERT and pauses with an exponential backoff (5 minutes
+  doubling up to 1 hour, reset by a good poll), so an appliance that rejects
+  the login while its web service restarts is picked up again by itself (#102).
+  The credentials are read once at start: after changing them, restart the
+  service.
+
 ## Unreleased
 
 - Added the first beta read-only OPNsense pusher, based on official API documentation and synthetic fixtures.

@@ -44,8 +44,10 @@ func TestGatewayRadiosAndMeshExtras(t *testing.T) {
 		t.Errorf("ifaceMACs: %+v", data.System.IfaceMACs)
 	}
 	// The WAN jack assertion lives in TestWanFromBoxBus; the mesh decode
-	// must not have removed the gateway's port list.
-	if len(data.FDB.Ports) != 1 || data.FDB.Ports[0].ID != "eth2" {
+	// must not have removed the gateway's port list. Since t_5e0aa78a the
+	// row carries the LAN-bridge port plus the cloud-derived fiber-jack
+	// panel entry (appended after applyWan).
+	if len(data.FDB.Ports) != 2 || data.FDB.Ports[0].ID != "eth2" || data.FDB.Ports[1].ID != "fiber-jack" {
 		t.Errorf("ports: %+v", data.FDB.Ports)
 	}
 }

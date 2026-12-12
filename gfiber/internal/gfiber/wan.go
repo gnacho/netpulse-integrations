@@ -160,15 +160,14 @@ func (c *censusClient) wanWith(ctx context.Context, sid string) (*WanStatus, err
 		return nil, fmt.Errorf("network.topology: no row for router %q", c.host())
 	}
 	wan.Jacks = self.Jacks
-	var up []*EthJack
-	for i := range wan.Jacks {
-		if wan.Jacks[i].Up && wan.Jacks[i].Mbps > 0 {
-			up = append(up, &wan.Jacks[i])
-		}
-	}
-	if len(up) == 1 {
-		wan.Jack = up[0]
-	}
+	// Jack stays nil ON PURPOSE (t_5e0aa78a): the Wi-Fi 7 gateway does not
+	// expose its WAN interface on the anonymous bus - the single ETHER row
+	// is the LAN bridge, and the chairman's 8276/8501 Mbps router speedtest
+	// disproves a 2.5G WAN beyond argument. The old "exactly one up
+	// interface = the ONT drop" heuristic therefore mislabels the LAN
+	// bridge as the jack (it was true on the pre-Wi-Fi-7 router, whose WAN
+	// really was a 2.5G port). The jack's plan caps come from the cloud
+	// getonttopology RPC instead - see applyOntTopo.
 	return wan, nil
 }
 
@@ -315,27 +314,22 @@ func unitExtrasFromMesh(mesh map[string]*MeshUnit, unitMAC string) *MeshUnit {
 }
 
 // applyWan maps the box WAN truth onto the gateway payload. The addresses
-// fill the contract's wan section (the server's overview publicIp); the jack
-// rides fdb.ports, where the contract keeps per-port up/speed - the
-// WAN-carrying jack is labelled "WAN" the way an OpenWrt agent labels its
-// uplink port. A failed WAN probe leaves both sections absent, which the
-// server reads as "no new data", never as "down".
+// fill the contract's wan section (the server's overview publicIp); the
+// gateway's ETHER row rides fdb.ports labelled "LAN bridge" - it is NOT the
+// fiber jack (t_5e0aa78a: the Wi-Fi 7 box hides the WAN interface from the
+// anonymous bus, and the 8276/8501 Mbps speedtest disproves a 2.5G WAN), so
+// wan.Port stays empty (an honest unknown) and the negotiated speed is kept
+// only as the LAN bridge's own truth. A failed WAN probe leaves both
+// sections absent, which the server reads as "no new data", never as "down".
 func applyWan(data *probe.PayloadData, w *WanStatus) {
 	wan := &probe.WanInfo{IP: w.IPv4, Device: "wan"}
-	if w.Jack != nil {
-		wan.Port = w.Jack.Iface
-	}
 	data.Wan = wan
 	if data.FDB == nil || len(w.Jacks) == 0 {
 		return // no FDB to hang ports on this cycle; wan still stands
 	}
 	ports := make([]probe.EthPort, 0, len(w.Jacks))
 	for _, j := range w.Jacks {
-		label := j.Iface
-		if w.Jack != nil && j.Iface == w.Jack.Iface {
-			label = "WAN"
-		}
-		p := probe.EthPort{ID: j.Iface, Label: label, Up: j.Up}
+		p := probe.EthPort{ID: j.Iface, Label: "LAN bridge", Up: j.Up}
 		if j.Up && j.Mbps > 0 {
 			p.Iface = j.Iface
 			p.Speed = fmtLinkSpeed(j.Mbps)
@@ -368,13 +362,59 @@ func netmaskCIDR(prefix int) string {
 	return m.String()
 }
 
-// wanJackString names the WAN jack and its link for the journal.
+// wanJackString names the WAN jack for the journal. The anonymous bus does
+// not expose the jack's interface on the Wi-Fi 7 gateway (t_5e0aa78a), so
+// the honest answer is "not exposed" - the plan caps ride the cloud
+// getonttopology journal line instead.
 func wanJackString(w *WanStatus) string {
-	if w.Jack == nil {
-		if len(w.Jacks) == 0 {
-			return "-"
-		}
-		return "ambiguous"
+	if len(w.Jacks) == 0 {
+		return "-"
 	}
-	return w.Jack.Iface + " " + fmtLinkSpeed(w.Jack.Mbps)
+	return "link not exposed on anon bus"
+}
+
+// ontTopoResp is the cloud getonttopology payload: the fiber jack's own
+// identity and PLAN caps (t_5e0aa78a scope expansion, chairman directive).
+// Live-verified shape (2026-12-02, hiro): {"internetComponentStatus":"GREEN",
+// "ontDetailed":{"model":"GOXP330C","nickname":"Fiber Jack",
+// "serialNumber":"JNCG…","maxDownloadSpeed":"8 Gbps","maxUploadSpeed":"8 Gbps"}}.
+type ontTopoResp struct {
+	InternetComponentStatus string `json:"internetComponentStatus"`
+	OntDetailed             struct {
+		Model            string `json:"model"`
+		Nickname         string `json:"nickname"`
+		SerialNumber     string `json:"serialNumber"`
+		MaxDownloadSpeed string `json:"maxDownloadSpeed"`
+		MaxUploadSpeed   string `json:"maxUploadSpeed"`
+	} `json:"ontDetailed"`
+}
+
+// applyOntTopo pushes the jack panel truth onto the gateway row as a
+// labeled port-list entry: the PLAN caps ("Fiber Jack · plan 8/8 Gbps"),
+// never a negotiated link - the jack↔router 10GbE attachment is spec, not
+// a readable measurement anywhere yet, so Speed stays empty (t_5e0aa78a:
+// "label honestly"). The summary-card plan field is server-computed; this
+// does not force it. Rides fdb.ports because that is the contract's home
+// for the unit detail's port list; requires a live FDB (bus up) - when the
+// bus is down the fact is journalled but not pushed (best-effort, like
+// every other section).
+func applyOntTopo(data *probe.PayloadData, ont *ontTopoResp) {
+	if ont == nil || data.FDB == nil {
+		return
+	}
+	if ont.OntDetailed.Model == "" && ont.OntDetailed.MaxDownloadSpeed == "" {
+		return // empty payload: nothing honest to say
+	}
+	label := "Fiber Jack"
+	if ont.OntDetailed.Model != "" {
+		label += " · " + ont.OntDetailed.Model
+	}
+	if ont.OntDetailed.MaxDownloadSpeed != "" || ont.OntDetailed.MaxUploadSpeed != "" {
+		label += " · plan " + ont.OntDetailed.MaxDownloadSpeed + "/" + ont.OntDetailed.MaxUploadSpeed
+	}
+	data.FDB.Ports = append(data.FDB.Ports, probe.EthPort{
+		ID:    "fiber-jack",
+		Label: label,
+		Up:    strings.EqualFold(strings.TrimSpace(ont.InternetComponentStatus), "GREEN"),
+	})
 }

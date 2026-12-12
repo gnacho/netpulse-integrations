@@ -77,10 +77,12 @@ func fakeBus(t *testing.T, denied map[string]bool) *httptest.Server {
 	}))
 }
 
-// TestWanFromBoxBus proves the gateway row gains the public addresses and
-// the jack link speed from the anonymous bus session: wan.ip + wan.port from
-// data_repo.webinfo.devices, the labelled port list from network.topology
-// (the gateway's own row, joined by the configured bridge MAC).
+// TestWanFromBoxBus proves the gateway row gains the public addresses from
+// the anonymous bus session (wan.ip from data_repo.webinfo.devices), that
+// the bus's ETHER row is labelled honestly as the LAN bridge - NOT the WAN
+// jack (t_5e0aa78a: the Wi-Fi 7 box hides the WAN interface, wan.Port stays
+// empty) - and that the cloud getonttopology fixture adds the fiber-jack
+// panel entry with its plan caps.
 func TestWanFromBoxBus(t *testing.T) {
 	bus := fakeBus(t, nil)
 	defer bus.Close()
@@ -94,23 +96,28 @@ func TestWanFromBoxBus(t *testing.T) {
 	if data.Wan == nil {
 		t.Fatalf("wan section missing")
 	}
-	if data.Wan.IP != "136.56.189.228" || data.Wan.Device != "wan" || data.Wan.Port != "eth2" {
-		t.Errorf("wan section: %+v", data.Wan)
+	if data.Wan.IP != "136.56.189.228" || data.Wan.Device != "wan" || data.Wan.Port != "" {
+		t.Errorf("wan section (port must stay an honest unknown): %+v", data.Wan)
 	}
-	var got bool
+	var gotBridge, gotJack bool
 	for _, pt := range data.FDB.Ports {
-		if pt.ID == "eth2" {
-			got = pt.Up && pt.Label == "WAN" && pt.Speed == "2.5 Gbps" && pt.Iface == "eth2"
+		switch pt.ID {
+		case "eth2":
+			gotBridge = pt.Up && pt.Label == "LAN bridge" && pt.Speed == "2.5 Gbps" && pt.Iface == "eth2"
+		case "fiber-jack":
+			gotJack = pt.Up && pt.Label == "Fiber Jack · GOXP330C · plan 8 Gbps/8 Gbps" && pt.Speed == ""
 		}
 	}
-	if !got || len(data.FDB.Ports) != 1 {
-		t.Errorf("WAN jack port entry: %+v", data.FDB.Ports)
+	if !gotBridge || !gotJack || len(data.FDB.Ports) != 2 {
+		t.Errorf("port list (LAN bridge + fiber-jack panel): %+v", data.FDB.Ports)
 	}
 }
 
 // TestWanFailureOmitsSections: a denied or broken WAN read leaves the wan
-// and ports sections absent (nil = probe failed - the server keeps the last
-// good values and never reads it as "down"), and the census still rules.
+// section and the BUS-derived port entries absent (nil = probe failed - the
+// server keeps the last good values and never reads it as "down"), and the
+// census still rules. The fiber-jack panel entry is cloud-derived
+// (getonttopology) and legitimately survives a dead bus (t_5e0aa78a).
 func TestWanFailureOmitsSections(t *testing.T) {
 	bus := fakeBus(t, map[string]bool{"data_repo.webinfo.devices": true})
 	defer bus.Close()
@@ -124,8 +131,10 @@ func TestWanFailureOmitsSections(t *testing.T) {
 	if data.Wan != nil {
 		t.Errorf("wan must stay absent on a failed probe: %+v", data.Wan)
 	}
-	if data.FDB == nil || len(data.FDB.Ports) != 0 {
-		t.Errorf("ports must stay absent on a failed probe: %+v", data.FDB)
+	for _, pt := range data.FDB.Ports {
+		if pt.ID != "fiber-jack" {
+			t.Errorf("bus-derived port entries must stay absent on a failed probe: %+v", pt)
+		}
 	}
 	if len(p.Units()) == 0 {
 		t.Errorf("units must still build while only WAN probing failed")

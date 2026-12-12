@@ -31,8 +31,14 @@ func TestCensusSmoke(t *testing.T) {
 	}
 	w := bs.wan
 	t.Logf("wan up=%v ipv4=%s/%d ipv6=%s jacks=%+v", w.Up, w.IPv4, w.IPv4Net, w.IPv6, w.Jacks)
-	if w.IPv4 == "" || w.Jack == nil {
+	if w.IPv4 == "" {
 		t.Errorf("wan truth incomplete: %+v", w)
+	}
+	// t_5e0aa78a: Jack is nil by design on the Wi-Fi 7 gateway - the anon
+	// bus does not expose the WAN interface; the ETHER row is the LAN
+	// bridge. Jack panel facts ride the cloud getonttopology RPC instead.
+	if w.Jack != nil {
+		t.Errorf("jack must stay nil (not exposed on anon bus): %+v", w.Jack)
 	}
 	t.Logf("mesh units: %d", len(w.Mesh))
 	for mac, u := range w.Mesh {

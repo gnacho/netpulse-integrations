@@ -1,0 +1,10 @@
+{
+  "internetComponentStatus": "GREEN",
+  "ontDetailed": {
+    "model": "GOXP330C",
+    "nickname": "Fiber Jack",
+    "serialNumber": "JNCG00000000",
+    "maxDownloadSpeed": "8 Gbps",
+    "maxUploadSpeed": "8 Gbps"
+  }
+}

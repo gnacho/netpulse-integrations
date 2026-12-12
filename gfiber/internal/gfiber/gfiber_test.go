@@ -30,6 +30,7 @@ func fixtureServer(t *testing.T) *httptest.Server {
 	serve("/account/v2/portal/api/v1/getaccountpreloaddata", "preload.json")
 	serve("/alert/v2/portal/api/v1/getallalerts", "alerts.json")
 	serve("/network-mgt/v2/portal/api/v1/getuserdevicestopology", "topology.json")
+	serve("/network-mgt/v2/portal/api/v1/getonttopology", "onttopology.json")
 	serve("/network-mgt/v2/portal/api/v1/getextenderstopology", "extenders.json")
 	return httptest.NewServer(mux)
 }

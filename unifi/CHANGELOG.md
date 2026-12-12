@@ -3,6 +3,22 @@
 Notable changes to the UniFi integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- A console that was briefly unavailable stopped the pusher for good. A
+  terminal failure made the pusher exit 0, so `restart: on-failure` never
+  brought it back. It now logs the ALERT and pauses with an exponential
+  backoff (5 minutes doubling up to 1 hour, reset by a good poll) before it
+  tries again, in the standalone pusher and in the supervisor, for every
+  integration (#102).
+- A timeout, a 5xx or a 429 on one login endpoint next to the 401 that UniFi
+  OS always answers on the other paths was reported as rejected credentials.
+  The login is now rejected only when every endpoint answered (#102). Such an
+  inconclusive login is retried at the poll interval without the alert, so a
+  wrong password is only reported once the real login path answers again.
+
 ## [0.1.6] - 2026-11-28
 
 ### Added

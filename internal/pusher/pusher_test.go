@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,8 +17,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/gnacho/netpulse-integrations/internal/backoff"
 	"github.com/gnacho/netpulse-integrations/internal/push"
 	"github.com/gnacho/netpulse/agent/probe"
 )
@@ -202,29 +205,89 @@ type terminalTestError struct{}
 func (terminalTestError) Error() string  { return "credentials rejected" }
 func (terminalTestError) Terminal() bool { return true }
 
-// A terminal poll failure (rejected credentials) must stop the pusher instead
-// of retrying the same failed login every cycle.
-func TestRunStopsOnTerminalPollFailure(t *testing.T) {
-	var logs bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	defer slog.SetDefault(old)
+type plainTestError struct{}
 
-	cfg := Config{Name: "test-pusher", Token: "token", Slug: "ctrl", Interval: 20 * time.Millisecond}
-	calls := 0
-	err := Run(context.Background(), cfg, func(context.Context) (*probe.Payload, error) {
-		calls++
-		return nil, terminalTestError{}
+func (plainTestError) Error() string { return "timeout" }
+
+// A terminal poll failure (rejected credentials) must not hammer the device
+// every cycle, but it must not stop the pusher for good either: a console that
+// is updating can reject a login for a few minutes (#102). The loop keeps the
+// ALERT, pauses with a doubling backoff that a non-terminal failure does not
+// reset, and starts over after a good poll. Fake time (synctest) pins the
+// actual schedule, not only the logged delays.
+func TestRunBacksOffOnTerminalPollFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		old := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		defer slog.SetDefault(old)
+
+		cfg := Config{
+			Name: "test-pusher", Token: "token", Slug: "ctrl", Interval: time.Minute,
+			TerminalBackoff: backoff.Terminal{Initial: 5 * time.Minute, Max: 20 * time.Minute},
+		}
+		// nil PushClient: the push fails without network, the collect still
+		// counts as a good poll.
+		script := []error{terminalTestError{}, terminalTestError{}, plainTestError{}, terminalTestError{}, nil, terminalTestError{}}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		start := time.Now()
+		var at []time.Duration
+		err := Run(ctx, cfg, func(context.Context) (*probe.Payload, error) {
+			at = append(at, time.Since(start))
+			if len(at) > len(script) {
+				cancel()
+				return nil, terminalTestError{}
+			}
+			if e := script[len(at)-1]; e != nil {
+				return nil, e
+			}
+			return &probe.Payload{}, nil
+		})
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		// 0 terminal -> 5m; 5m terminal -> 10m; 15m timeout -> interval;
+		// 16m terminal -> 20m (not reset by the timeout); 36m good poll ->
+		// interval; 37m terminal -> 5m (reset); 42m.
+		want := []time.Duration{0, 5 * time.Minute, 15 * time.Minute, 16 * time.Minute, 36 * time.Minute, 37 * time.Minute, 42 * time.Minute}
+		if fmt.Sprint(at) != fmt.Sprint(want) {
+			t.Fatalf("polls at %v, want %v", at, want)
+		}
+		if got := strings.Count(logs.String(), "ALERT: integration paused after terminal poll failure"); got != 5 {
+			t.Fatalf("ALERT lines = %d, want 5\n%s", got, logs.String())
+		}
 	})
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if calls != 1 {
-		t.Fatalf("collector called %d times, want 1", calls)
-	}
-	if !strings.Contains(logs.String(), "ALERT: integration disabled") {
-		t.Fatalf("terminal failure did not log an alert: %s", logs.String())
-	}
+}
+
+// A cancelled context ends the backoff pause and Run returns without error.
+func TestRunStopsDuringTerminalBackoffOnCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := Config{Name: "test-pusher", Token: "token", Slug: "ctrl", Interval: time.Minute}
+		ctx, cancel := context.WithCancel(context.Background())
+		calls := 0
+		done := make(chan error, 1)
+		go func() {
+			done <- Run(ctx, cfg, func(context.Context) (*probe.Payload, error) {
+				calls++
+				return nil, terminalTestError{}
+			})
+		}()
+		synctest.Wait() // Run is now blocked in the backoff pause.
+		if calls != 1 {
+			t.Fatalf("collector called %d times before the pause, want 1", calls)
+		}
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+		default:
+			t.Fatal("Run did not stop during the backoff pause")
+		}
+	})
 }
 
 func TestStandalonePushUsesNETPULSECAFile(t *testing.T) {

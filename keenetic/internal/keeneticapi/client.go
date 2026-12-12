@@ -73,9 +73,8 @@ type Config struct {
 	CertFP string
 }
 
-// AuthError reports that the router rejected the credentials. It is terminal:
-// the poller stops instead of retrying, so a wrong password cannot trip the
-// router's brute-force protection.
+// AuthError marks a credential rejection as terminal so pollers can
+// space out retries and reduce the risk of account lockout.
 type AuthError struct {
 	Detail string
 }
@@ -87,7 +86,7 @@ func (e *AuthError) Error() string {
 	return "authentication rejected by the router: " + e.Detail
 }
 
-// Terminal marks AuthError for the shared pusher loop's stop-on-terminal rule.
+// Terminal marks AuthError for the shared pusher loop's back-off-on-terminal rule.
 func (e *AuthError) Terminal() bool { return true }
 
 // NotFoundError reports that every candidate path answered 404: this firmware

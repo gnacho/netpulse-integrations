@@ -13,6 +13,7 @@ import (
 
 	"encoding/json"
 
+	"github.com/gnacho/netpulse-integrations/internal/backoff"
 	"github.com/gnacho/netpulse-integrations/keenetic/internal/keeneticapi"
 	"github.com/gnacho/netpulse/agent/probe"
 )
@@ -122,31 +123,77 @@ func TestFleetRunPushesEachUnit(t *testing.T) {
 	}
 }
 
-func TestFleetRunStopsOnTerminalAuth(t *testing.T) {
+// A credential rejection by the controller pauses the whole fleet with the
+// shared backoff instead of stopping it for good (#102): the router sees one
+// login per backoff step, not one per cycle, and Run returns only on ctx.
+func TestFleetRunBacksOffOnTerminalAuth(t *testing.T) {
 	dir := fixtureDir(t)
-	// A router whose POST /auth always rejects: the first poll cycle fails
-	// terminally and the fleet must stop instead of hammering.
 	f := newFakeRCI(t, dir, false)
 	f.rejectAuth = true
 	fleet, err := NewFleet(Config{Host: f.server.URL, User: "viewer", Password: "wrong"}, []Unit{
 		{Slug: "keenetic-main", Token: "t"},
+		{Slug: "keenetic-ap1", Token: "t2", MAC: "02:AD:EF:C1:80:8A"},
 	})
 	if err != nil {
 		t.Fatalf("NewFleet: %v", err)
 	}
-	start := time.Now()
-	err = fleet.Run(context.Background(), 50*time.Millisecond, func(_ context.Context, _ Unit, _ *probe.PayloadData) error {
-		t.Fatal("no payload can be pushed with rejected credentials")
+	fleet.TerminalBackoff = backoff.Terminal{Initial: 100 * time.Millisecond, Max: 400 * time.Millisecond}
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+
+	// Attempts at 0, 100 and 300 ms fall inside the window; one per 10 ms
+	// cycle would be about 45.
+	ctx, cancel := context.WithTimeout(context.Background(), 450*time.Millisecond)
+	defer cancel()
+	err = fleet.Run(ctx, 10*time.Millisecond, func(_ context.Context, _ Unit, _ *probe.PayloadData) error {
+		t.Error("no payload can be pushed with rejected credentials")
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if time.Since(start) > 2*time.Second {
-		t.Fatal("terminal auth error must stop the fleet immediately")
+	if f.authPOST < 2 || f.authPOST > 4 {
+		t.Fatalf("auth attempts = %d, want 2-4: retried after the backoff, not every cycle", f.authPOST)
 	}
-	if f.authPOST != 1 {
-		t.Fatalf("auth attempts = %d, want 1 (no brute-force hammering)", f.authPOST)
+	// One ALERT per attempt, not one per unit.
+	if got := strings.Count(logs.String(), "ALERT: keenetic credentials rejected by the controller"); got != f.authPOST {
+		t.Fatalf("ALERT lines = %d, want %d\n%s", got, f.authPOST, logs.String())
+	}
+}
+
+func TestFleetRunRecoversAfterControllerRejection(t *testing.T) {
+	controller, _ := fleetFixture(t)
+	controller.rejectFirstAuth = true
+	fleet, err := NewFleet(Config{Host: controller.server.URL, User: "viewer", Password: "x"}, []Unit{
+		{Slug: "keenetic-main", Token: "tok-main"},
+		{Slug: "keenetic-ap1", Token: "tok-ap1", MAC: "02:AD:EF:C1:80:8A"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pause = 50 * time.Millisecond
+	fleet.TerminalBackoff = backoff.Terminal{Initial: pause}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	start := time.Now()
+	pushed := map[string]bool{}
+	err = fleet.Run(ctx, time.Second, func(_ context.Context, u Unit, data *probe.PayloadData) error {
+		if data == nil || time.Since(start) < pause {
+			t.Errorf("unexpected payload or premature recovery for %s", u.Slug)
+		}
+		pushed[u.Slug] = true
+		if len(pushed) == 2 {
+			cancel()
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pushed["keenetic-main"] || !pushed["keenetic-ap1"] || controller.authPOST != 2 {
+		t.Fatalf("pushed = %v, auth attempts = %d, want both units after two attempts", pushed, controller.authPOST)
 	}
 }
 

@@ -91,10 +91,20 @@ poller has no workaround for it.
   site API under `/proxy/network`. The site queries retry the other prefix once
   before failing, so that pair works too (#63).
 - Authentication failures are terminal: rejected credentials (401/403 on the
-  login or on the site queries) stop the poller with an alert instead of
-  retrying the login every cycle, so a wrong password cannot trip the
-  controller's brute-force protection. Fix the credentials and restart the
-  service to recover. Transient network errors keep being retried.
+  login or on the site queries) log an alert and pause the poller instead of
+  retrying the login every cycle, which keeps a wrong password from
+  hammering the controller's brute-force protection. The pause starts at 5
+  minutes and doubles up to 1 hour; a good poll resets it, so a console that
+  is updating or rebooting is picked up again without a restart. One attempt
+  posts to up to three login paths, so this lowers the number of failed
+  logins rather than guaranteeing a lockout cannot trip. The credentials are
+  read once at start: after changing them, restart the service.
+- A login counts as rejected only when every endpoint answered: a 401 next to
+  a timeout, a 5xx or a 429 on another endpoint is retried every cycle like a
+  network error, without the alert. The trade-off: a wrong password while the
+  real login path keeps timing out is retried at the poll interval until that
+  path answers again and the rejection becomes terminal. Transient network
+  errors keep being retried every cycle.
 - HTTPS to the NetPulse server needs the supervisor config to carry
   `server_fp` (SPKI SHA-256 pin) or `ca_file`, either one alone, never both.
   Plain HTTP works without either.

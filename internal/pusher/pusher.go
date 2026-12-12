@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gnacho/netpulse-integrations/internal/backoff"
 	"github.com/gnacho/netpulse-integrations/internal/push"
 	"github.com/gnacho/netpulse/agent/probe"
 )
@@ -21,6 +22,9 @@ type Config struct {
 	Version    string
 	Interval   time.Duration
 	PushClient *push.Client
+	// TerminalBackoff paces the retries after a terminal poll failure. The
+	// zero value uses the package defaults (5 minutes doubling up to 1 hour).
+	TerminalBackoff backoff.Terminal
 }
 
 // CollectFunc obtains a payload from one integration. Run fills the common envelope fields.
@@ -102,6 +106,9 @@ func Push(ctx context.Context, cfg Config, payload *probe.Payload) error {
 
 // Run collects immediately and then at the configured interval until ctx is cancelled.
 // Collection and delivery failures are logged and retried on the next cycle.
+// A terminal failure (rejected credentials) logs an ALERT and pauses the loop
+// with an exponential backoff instead of stopping it, so a device that was
+// only briefly unavailable is picked up again without a restart (#102).
 func Run(ctx context.Context, cfg Config, collect CollectFunc) error {
 	if collect == nil {
 		return fmt.Errorf("collector is required")
@@ -112,6 +119,7 @@ func Run(ctx context.Context, cfg Config, collect CollectFunc) error {
 	if cfg.Name == "" {
 		cfg.Name = "netpulse-pusher"
 	}
+	retry := cfg.TerminalBackoff
 	ticker := time.NewTicker(cfg.Interval)
 	defer ticker.Stop()
 	for {
@@ -120,12 +128,18 @@ func Run(ctx context.Context, cfg Config, collect CollectFunc) error {
 			err = fmt.Errorf("collector returned a nil payload")
 		}
 		if err != nil {
-			if terminal, ok := err.(interface{ Terminal() bool }); ok && terminal.Terminal() {
-				slog.Error("ALERT: integration disabled after terminal poll failure; correct credentials and restart the service", "name", cfg.Name, "slug", cfg.Slug, "error", err)
-				return nil
+			if backoff.IsTerminal(err) {
+				delay := retry.Next()
+				slog.Error("ALERT: integration paused after terminal poll failure; correct credentials if this repeats", "name", cfg.Name, "slug", cfg.Slug, "retry_in", delay.String(), "error", err)
+				if !backoff.Wait(ctx, delay) {
+					return nil
+				}
+				ticker.Reset(cfg.Interval)
+				continue
 			}
 			slog.Error(cfg.Name+": collection failed", "err", err)
 		} else {
+			retry.Reset()
 			normalizePayload(cfg, payload)
 			if err := Push(ctx, cfg, payload); err != nil {
 				slog.Error(cfg.Name+": push failed", "err", err)

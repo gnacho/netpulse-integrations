@@ -66,8 +66,8 @@ func New(cfg Config) *Poller {
 // AuthenticationError marks rejected credentials or a rejected session as
 // terminal for this poller. Retrying rejected credentials feeds the
 // controller's failed-login counter and can trip its brute-force protection,
-// so the supervisor and the standalone pusher stop instead of running the
-// poller again next cycle.
+// so the supervisor and the standalone pusher pause with an exponential
+// backoff instead of running the poller again next cycle.
 type AuthenticationError struct{ message string }
 
 func (e *AuthenticationError) Error() string  { return e.message }
@@ -219,6 +219,13 @@ func (c *controller) login(ctx context.Context) error {
 	}
 	var lastErr error
 	var authErr error
+	// inconclusive is set when an endpoint did not give an answer about the
+	// credentials: a transport error (timeout, refused), a 5xx or a 429. A
+	// UniFi OS console always rejects the proxy and legacy paths with 401, so
+	// a 401 next to an endpoint that could not answer is not proof the
+	// password is wrong. That case was reported as terminal while the console
+	// was only unavailable for a moment (#102).
+	inconclusive := false
 	// Every attempt is kept so the error says which endpoints answered what.
 	// Reporting only the first rejection hid the status of the endpoints that
 	// came after it (#63).
@@ -232,6 +239,7 @@ func (c *controller) login(ctx context.Context) error {
 		resp, err := c.client.Do(req)
 		if err != nil {
 			lastErr = err
+			inconclusive = true
 			seen = append(seen, fmt.Sprintf("%s -> %v", a.path, err))
 			continue
 		}
@@ -242,6 +250,9 @@ func (c *controller) login(ctx context.Context) error {
 		}
 		status := fmt.Errorf("%s: %s", a.path, resp.Status)
 		lastErr = status
+		if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+			inconclusive = true
+		}
 		seen = append(seen, fmt.Sprintf("%s -> %s", a.path, resp.Status))
 		// A 401/403 on an auth endpoint means the credentials were rejected,
 		// which beats the 404 of a later probe as the reported cause.
@@ -252,7 +263,9 @@ func (c *controller) login(ctx context.Context) error {
 		}
 	}
 	detail := strings.Join(seen, ", ")
-	if authErr != nil {
+	// Rejected only when every endpoint answered and at least one of them
+	// rejected the credentials.
+	if authErr != nil && !inconclusive {
 		return &AuthenticationError{message: fmt.Sprintf("unifi: login rejected: %v (attempts: %s)", authErr, detail)}
 	}
 	return fmt.Errorf("unifi: login failed on all endpoints: %w (attempts: %s)", lastErr, detail)

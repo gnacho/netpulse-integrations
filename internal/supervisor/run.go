@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gnacho/netpulse-integrations/internal/backoff"
 	"github.com/gnacho/netpulse-integrations/internal/push"
 	"github.com/gnacho/netpulse/agent/probe"
 )
@@ -19,6 +20,9 @@ type Poller struct {
 	Interval time.Duration
 	Collect  func(context.Context) (*probe.PayloadData, error)
 	Close    func(context.Context) error
+	// TerminalBackoff paces the retries after a terminal poll failure. The
+	// zero value uses the package defaults (5 minutes doubling up to 1 hour).
+	TerminalBackoff backoff.Terminal
 }
 
 func Run(ctx context.Context, client *push.Client, pollers []Poller, logger *slog.Logger) error {
@@ -63,6 +67,7 @@ func Run(ctx context.Context, client *push.Client, pollers []Poller, logger *slo
 
 func runPoller(ctx context.Context, client *push.Client, p Poller, logger *slog.Logger) {
 	logger.Info("integration started", "vendor", p.Vendor, "slug", p.Slug, "interval", p.Interval.String())
+	retry := p.TerminalBackoff
 	next := time.Now()
 	for {
 		if ctx.Err() != nil {
@@ -73,15 +78,25 @@ func runPoller(ctx context.Context, client *push.Client, p Poller, logger *slog.
 		data, err := p.Collect(pollCtx)
 		cancel()
 		if err != nil {
-			if terminal, ok := err.(interface{ Terminal() bool }); ok && terminal.Terminal() {
-				logger.Error("ALERT: integration disabled after terminal poll failure; correct credentials and restart the service",
-					"vendor", p.Vendor, "slug", p.Slug, "error", err)
-				return
+			// A terminal failure pauses this poller only, with an
+			// exponential backoff, instead of disabling it until a restart:
+			// a console that is updating or rebooting can reject or drop a
+			// login for a few minutes (#102).
+			if backoff.IsTerminal(err) {
+				delay := retry.Next()
+				logger.Error("ALERT: integration paused after terminal poll failure; correct credentials if this repeats",
+					"vendor", p.Vendor, "slug", p.Slug, "retry_in", delay.String(), "error", err)
+				if !backoff.Wait(ctx, delay) {
+					return
+				}
+				next = time.Now()
+				continue
 			}
 			logger.Warn("integration poll failed", "vendor", p.Vendor, "slug", p.Slug, "error", err)
 		} else if data == nil {
 			logger.Warn("integration returned no data", "vendor", p.Vendor, "slug", p.Slug)
 		} else {
+			retry.Reset()
 			payload := probe.Payload{
 				Router: p.Slug, Ts: time.Now().Unix(), Version: p.Version,
 				Kind: "external", Interval: int(p.Interval.Seconds()), Data: *data,

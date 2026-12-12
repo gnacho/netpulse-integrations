@@ -24,8 +24,9 @@ client.
   and a speed-test pair. Billing/profile/support families are out of scope.
 - The router-local `/ubus` bus answers an **anonymous** login (empty creds on
   the zeros-sid) with **far more than `get_topology`** - see the ACL below.
-  WAN IP + up, firmware, uptime, per-interface ethernet **negotiated speed**,
-  all BSSIDs, radios, and the whole mesh map are free. `network.interface.dump`
+  WAN IP + up, firmware, uptime, per-interface ethernet **negotiated speed**
+  (extender LAN ports; the gateway info-block is radio-only - jack link NOT
+  readable there, corrected 2026-12-02), all BSSIDs, radios, and the whole mesh map are free. `network.interface.dump`
   (gateway/DNS/routes) still needs a privileged session, and that hunt is
   GFIBER-WANIP's (t_a086f3bc), not blocked by this atlas.
 - The census RPC we already call for attribution additionally carries
@@ -103,11 +104,11 @@ pairs) with live anonymous verdicts (paced probes, zero 500s):
 | `data_repo.webinfo.devices` | **0 OK** | `{lan, wan} × {up, ipv4-address[{address,mask}], ipv6-address[…]}` - **WAN IP + link-up on the free lane** |
 | `data_repo.webinfo.system` | **0 OK** | `{version 1.1.6, sn, uptime 1322128, lastACSInform}` |
 | `data_repo.webinfo.wireless` | **0 OK** | `wireless[]{band, enable, network, ssid, up}` |
-| `network.topology` | **0 OK** (13.7 KB) | mesh map keyed by **unit MAC** (all 3 units): `ip`, `hostname`, `ipv6[]`, `info{iface: {mac, medium_type WLAN2G/WLAN5G/WLAN6G/ETHER, **speed**}}` - gateway `eth2.speed="2500"` (negotiated jack link), extender LAN ports `2500`/`100`/`0`, every BSSID MAC incl. guest/mesh vaps |
+| `network.topology` | **0 OK** (13.7 KB) | mesh map keyed by **unit MAC** (all 3 units): `ip`, `hostname`, `ipv6[]`, `info{iface: {mac, medium_type WLAN2G/WLAN5G/WLAN6G/ETHER, **speed**}}` - extender LAN ports `2500`/`100`/`0`, every BSSID MAC incl. guest/mesh vaps. **GATEWAY PORT TABLE (chairman physical test 2026-12-03):** box = isolated WAN port on top + cluster of 4 below, top→bottom: 10G LAN / 2.5G / 2.5G / 2.5G. Logical names from live sightings: cerebro in the two top 2.5G ports appeared on the gateway info-block as **eth1** (2nd port of cluster) and **eth2** (3rd) at speed 2500 ⇒ by arithmetic **eth0 = the 10G LAN port** (top of cluster; "almost certainly" - eth0 has never carried a witnessed link, the one alternative is WAN=eth0 shifting the cluster). **eth0 link trial (2026-12-03):** cerebro's cable (a known-good 2.5G trainer) in eth0 = NO LINK even after router power cycle. If eth0 is 10G-only (plausible beside fixed 2.5G ports) this is consistent with a 10G-incapable cable; a multi-rate PHY would have slumped to 2.5G instead. Next discriminators: known-good Cat6 patch into eth0 (cable confirmed if 10G), same suspect cable into the jack's spare 10G port (tests cable against a second PHY), or force `media 10000baseT` on cerebro (tests autoneg). WAN/jack link NEVER appears in the info-block (LAN ports-with-link only - the jack-link invisibility law survives, now with names). This EXPLAINS the original 12-01 `eth2.speed=2500` sighting: a 2.5G LAN client sat in the 2nd 2.5G port all along - not the jack, not a bridge mystery |
 | `data_repo.data_element.get` | **0 OK** (75 KB) | full WFA data-element repo (`RadioList[].BSSList[].STAList[]{LastDataUplinkRate, EstMACDataRateDownlink, …}`); heavy - deep-dive later |
 | `data_repo.webinfo.remoteGuiInfo` | **0 OK** | `{enable 0, username "assist", password "", port 55431, timeout 15}` |
 | `op-mode.get` | **0 OK** | `{}`-small |
-| `network.interface.dump` | **−32002 denied** | the WAN gateway/DNS/routes/stats truth; needs privileged sid |
+| `network.interface.dump` | **no data on anon lane**: first pass logged −32002; re-probe 2026-12-02 answered −32601 Method not found - objects likely absent from this firmware (like `oui.*`), so even a privileged sid may not buy them | would be the WAN gateway/DNS/routes/stats truth if the objects existed |
 | `system.info` / `system.board` | **−32002 denied** | OpenWrt identity/loads |
 | `data_repo.weboui.{lan_get,portfwd_get,upnpd_get,dmz_get,dhcp_reservation_get,system_get,loginpwd_set,lan_set,…}` | **−32002 denied** | the box-local settings read/write family |
 | `oui.network.{dhcp_leases,arp_table,get_dns_servers}`, `oui.system.cpu_time`, `oui.ui.crypt/menu` | **−32000 object not found** | advertised by the bundle, not present in this firmware build - the stale-bundle trap strikes again |
@@ -127,10 +128,10 @@ LAN ubus call). ★ = already in production today.
 | Field | Source | Model? | Push? | Cost | Notes |
 |---|---|---|---|---|---|
 | WAN IPv4 | cloud `getroutertopology.routerDetailed.wanIpAddr4` **or** box `webinfo.devices.wan` | `Wan.IP` | yes - GFIBER-WANIP slice | +1 cloud or +1 box RPC | both agree (136.56.189.228/20); box lane has no gateway/DNS |
-| WAN IPv6 | cloud `getroutertopology…ipAddr6` **or** box `devices.wan.ipv6-address` | `Wan` has no v6 slot | contract proposal | same call | don't fake it into `Wan.IP` |
+| WAN IPv6 | cloud `getroutertopology…ipAddr6` **or** box `devices.wan.ipv6-address` | **slot landed 2026-12-02**: `Wan.IPv6` = `data.wan.ipv6` (gnacho/netpulse#2226 CLOSED COMPLETED; #2274 contract + #2276 agent) | **yes - this PR emits it**: `applyWan` maps `WanStatus.IPv6` -> `Wan.IPv6` (omitempty keeps it absent when the ISP offers none); agent-dep bumped to v1.5.8-0.20261202152122-37999277fe63 | same call | don't fake it into `Wan.IP`; verdict surfaced 2026-12-12 (t_edd406b6 close-out) |
 | WAN up/down | box `devices.wan.up` | `Wan` has no bool (MultiWan uplinks do) | yes (contract slot or derive from presence) | same call | portal's "down" = missing address today |
-| Jack link speed (negotiated) | box `network.topology[gw].info.eth2.speed` = 2500 | `FDB.Ports[].Speed` (`EthPort`) | **yes** | +1 box RPC (also covers BSSIDs, see below) | honest "link speed" - the ONT panel's 8 Gbps is plan cap, not the wire |
-| Jack panel speeds (plan) | cloud `getonttopology.ontDetailed.maxDownloadSpeed/maxUploadSpeed` | no home (Flash-style free string?) | optional | +1 cloud RPC | near-static; good for a config snapshot, not vitals |
+| Jack↔router link | **negotiated speed NOT readable**: box `network.topology[gw].info` has no ETHER row for the WAN (radio-only; the old eth2=2500 read was LAN, retired 2026-12-02), `network.interface.dump` denied (−32002, privileged sid needed), and cloud has zero speed/link fields on any RPC (router/ont/device/extender topology sweeps). **Capacity evidence instead:** box `devices.wan.ipv6-address` = /64 delegation ⇒ WAN class ≥2.5G (PD is never granted on 100M/1G-reserved links); cloud `getonttopology` 8/8 plan ⇒ link carries ≥8G; specs (config fact): jack GOXP330C 10GbE WAN port → router GRBE331C 1×10G WAN, chairman-verified physically | `FDB.Ports[].Speed` (`EthPort`) if pushed as labeled spec, or wait for privileged ethtool | **yes** - label plan caps + spec, never a fake negotiation | 0 extra (evidence already in calls we make) | NetPulse row sentence: "10GbE (spec) · 8/8 Gbps plan · PD/64 ⇒ ≥2.5G proven" |
+| Jack panel speeds (plan) | cloud `getonttopology.ontDetailed.maxDownloadSpeed/maxUploadSpeed` | no home (Flash-style free string?) | optional | +1 cloud RPC | near-static; good for a config snapshot, not vitals. **REVISED 2026-12-02: chairman ruling - this IS the headline jack fact ("8 Gbps/8 Gbps", live-verified byte-identical to the portal via `network-mgt/.../getonttopology` + raw-jar cookie header); ship it as a labeled plan-cap fact on the gateway row (t_5e0aa78a). The 10GbE jack↔router attachment is spec/config, not readable as measurement from cloud or anon bus.** |
 | ONT identity (model/serial) | cloud `getonttopology` | `BoardInfo` (per row) | optional - ONT has no row | n/a | cataloged; no fleet row exists for the jack |
 | Firmware version (gateway) | box `webinfo.system.version` **or** cloud `getroutertopology…softwareVersion` | `Board.Release.Version` (pusher sends Model only) | yes | free decode once routertopology is called (cloud) or +1 box RPC | extender versions already ride `extenderDetailed.softwareVersion` (decoded, contract-gap noted) |
 | Gateway uptime | cloud `lastRebootTimeMs` ★ / box `system.uptime` | `SysInfo.Uptime` | ★ done | 0 | row shows 15d 7h; box value identical |
@@ -165,10 +166,12 @@ LAN ubus call). ★ = already in production today.
 > with no To4 guard upstream, review #98), `type` taxonomy +
 > PHY-rate→generation + association uptime are
 > decoded and journalled each cycle (`gfiber: census free decodes`).
-> Contract slots still missing (proposals, NOT faked): per-unit/gateway IPv6
-> (client and unit v6 journalled only), `Radio.SSID/Up/Network`
-> (guest + down radios omitted), `WirelessClient.Protocol`, client category
-> ledger slot, association-uptime slot.
+> Contract slots still missing (proposals, NOT faked): per-unit/client IPv6
+> (unit v6 journalled only; the gateway WAN v6 slot LANDED 2026-12-02 -
+> gnacho/netpulse#2226 CLOSED COMPLETED, #2274/#2276 merged - and this PR
+> emits it via applyWan), `Radio.SSID/Up/Network` (guest + down radios
+> omitted), `WirelessClient.Protocol`, client category ledger slot,
+> association-uptime slot.
 
 1. **One extra box RPC - `network.topology`** - feeds FOUR fields per cycle:
    negotiated jack link speed (gateway row), per-unit ethernet port states,

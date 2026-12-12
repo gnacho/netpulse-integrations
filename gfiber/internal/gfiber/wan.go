@@ -314,15 +314,22 @@ func unitExtrasFromMesh(mesh map[string]*MeshUnit, unitMAC string) *MeshUnit {
 }
 
 // applyWan maps the box WAN truth onto the gateway payload. The addresses
-// fill the contract's wan section (the server's overview publicIp); the
-// gateway's ETHER row rides fdb.ports labelled "LAN bridge" - it is NOT the
-// fiber jack (t_5e0aa78a: the Wi-Fi 7 box hides the WAN interface from the
-// anonymous bus, and the 8276/8501 Mbps speedtest disproves a 2.5G WAN), so
-// wan.Port stays empty (an honest unknown) and the negotiated speed is kept
-// only as the LAN bridge's own truth. A failed WAN probe leaves both
-// sections absent, which the server reads as "no new data", never as "down".
+// (v4 and v6) fill the contract's wan section (the server's overview
+// publicIp); the gateway's ETHER row rides fdb.ports labelled "LAN bridge"
+// - it is NOT the fiber jack (t_5e0aa78a: the Wi-Fi 7 box hides the WAN
+// interface from the anonymous bus, and the 8276/8501 Mbps speedtest
+// disproves a 2.5G WAN), so wan.Port stays empty (an honest unknown) and
+// the negotiated speed is kept only as the LAN bridge's own truth. A failed
+// WAN probe leaves both sections absent, which the server reads as "no new
+// data", never as "down".
 func applyWan(data *probe.PayloadData, w *WanStatus) {
 	wan := &probe.WanInfo{IP: w.IPv4, Device: "wan"}
+	// The contract's v6 slot landed 2026-12-02 (netpulse#2226; #2274
+	// contract + #2276 agent): `data.wan.ipv6`, omitempty. The box reports
+	// the delegated WAN prefix on the same webinfo.devices call that
+	// carries v4, so the emit is free. When the ISP offers no v6 the field
+	// stays absent - the honest unknown, never an invented "".
+	wan.IPv6 = w.IPv6
 	data.Wan = wan
 	if data.FDB == nil || len(w.Jacks) == 0 {
 		return // no FDB to hang ports on this cycle; wan still stands

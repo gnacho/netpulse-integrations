@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/gnacho/netpulse/agent/probe"
 )
 
 // Live-shaped box-bus fixtures (measured 2026-11-29 against 192.168.1.1):
@@ -99,6 +102,10 @@ func TestWanFromBoxBus(t *testing.T) {
 	if data.Wan.IP != "136.56.189.228" || data.Wan.Device != "wan" || data.Wan.Port != "" {
 		t.Errorf("wan section (port must stay an honest unknown): %+v", data.Wan)
 	}
+	// The #2226 v6 slot: the box's delegated WAN prefix rides data.wan.ipv6.
+	if data.Wan.IPv6 != "2605:a600:1d00:b533::1" {
+		t.Errorf("wan IPv6 (the delegated prefix must ride the #2226 slot): %+v", data.Wan)
+	}
 	var gotBridge, gotJack bool
 	for _, pt := range data.FDB.Ports {
 		switch pt.ID {
@@ -151,5 +158,31 @@ func TestLinkSpeedFormat(t *testing.T) {
 	}
 	if got := netmaskCIDR(20); got != "255.255.240.0" {
 		t.Errorf("netmaskCIDR(20) = %q", got)
+	}
+}
+
+// TestWanIPv6WireFormat pins the #2226 contract slot exactly: the v6
+// address marshals as "ipv6" on the wire when the box reports one, and the
+// field stays ABSENT when it does not (omitempty - pre-#2226 agents and
+// servers remain byte-compatible; an ISP offering no v6 must never emit
+// an empty string in its place).
+func TestWanIPv6WireFormat(t *testing.T) {
+	data := &probe.PayloadData{}
+	applyWan(data, &WanStatus{Up: true, IPv4: "136.56.189.228", IPv6: "2605:a600:1d00:b533::1"})
+	b, err := json.Marshal(data.Wan)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(b), `"ipv6":"2605:a600:1d00:b533::1"`) {
+		t.Errorf("wire format must carry the ipv6 slot: %s", b)
+	}
+	data2 := &probe.PayloadData{}
+	applyWan(data2, &WanStatus{Up: true, IPv4: "136.56.189.228"})
+	b2, err := json.Marshal(data2.Wan)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(b2), "ipv6") {
+		t.Errorf("empty v6 must stay absent (omitempty): %s", b2)
 	}
 }

@@ -34,12 +34,12 @@ func TestCensusSmoke(t *testing.T) {
 	if w.IPv4 == "" {
 		t.Errorf("wan truth incomplete: %+v", w)
 	}
-	// t_5e0aa78a: Jack is nil by design on the Wi-Fi 7 gateway - the anon
-	// bus does not expose the WAN interface; the ETHER row is the LAN
-	// bridge. Jack panel facts ride the cloud getonttopology RPC instead.
-	if w.Jack != nil {
-		t.Errorf("jack must stay nil (not exposed on anon bus): %+v", w.Jack)
-	}
+	// The heuristic Jack is computed for EVERY model here: the board model
+	// gate lives at emit time (review round 2026-12-13). On the Wi-Fi 7
+	// gateway applyWan ignores Jack and labels the row the LAN bridge, so
+	// a non-nil Jack from the live box is the expected heuristic result,
+	// not a regression; nil means ambiguous or no up interface.
+	t.Logf("heuristic jack: %+v", w.Jack)
 	t.Logf("mesh units: %d", len(w.Mesh))
 	for mac, u := range w.Mesh {
 		t.Logf("  %s ip=%s ipv6=%v jacks=%d bssids=%d iface_macs=%d", mac, u.IP, u.IPv6, len(u.Jacks), len(u.Bssids), len(u.IfaceMACs))

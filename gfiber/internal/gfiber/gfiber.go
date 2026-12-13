@@ -536,14 +536,15 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 			p.log.Warn("gfiber: router-local WAN unavailable", "err", bs.wanErr)
 		} else if bs.wan != nil {
 			// Decoration first, WAN labelling last: both write
-			// fdb.ports, and applyWan's "LAN bridge" label is the one
-			// that must survive (t_5e0aa78a retired the old "WAN"
-			// mislabel - the bus's ETHER row is the LAN bridge).
+			// fdb.ports, and the label gate is the board model
+			// (GRBE331C -> honest "LAN bridge" per t_5e0aa78a;
+			// every other model keeps the pre-0.6.0 "WAN"
+			// heuristic - review round 2026-12-13).
 			gw := p.meshGateway(bs.wan)
 			applyUnitExtras(data, gw)
 			applyWan(data, bs.wan)
 			p.log.Info("gfiber: box WAN", "ipv4", bs.wan.IPv4, "mask", netmaskCIDR(bs.wan.IPv4Net),
-				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan), "mesh_units", len(bs.wan.Mesh))
+				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan, wifi7Gateway(data)), "mesh_units", len(bs.wan.Mesh))
 			if gw != nil {
 				p.log.Info("gfiber: gateway mesh row", "mac", gw.MAC, "ipv6", strings.Join(gw.IPv6, ","),
 					"jacks", len(gw.Jacks), "bssids", len(gw.Bssids), "iface_macs", len(gw.IfaceMACs))
@@ -584,7 +585,6 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 		p.log.Warn("gfiber: fiber jack panel unavailable", "err", err)
 	} else {
 		p.log.Info("gfiber: fiber jack panel", "model", ont.OntDetailed.Model,
-			"serial", ont.OntDetailed.SerialNumber,
 			"plan", ont.OntDetailed.MaxDownloadSpeed+"/"+ont.OntDetailed.MaxUploadSpeed,
 			"status", ont.InternetComponentStatus)
 		applyOntTopo(data, &ont)

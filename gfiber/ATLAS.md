@@ -153,6 +153,28 @@ LAN ubus call). ★ = already in production today.
 | Account/billing/profile family | cloud account+alert | n/a | no | - | out of network scope; `networkBoxInfo.model` ★ |
 | Component status semantics (GREEN/YELLOW/RED ×4) + `firmwareUpdateInProgress` | cloud overview ★ | no neutral home (doctrine: contract proposal, not repurpose) | contract change needed | 0 | already fetched ★ |
 
+> **REVIEW ROUND 2026-12-13 (gnacho, PR #105 head 853f9b5; all fixed on this branch):**
+> (1) The "LAN bridge" relabel was model-blind - it regressed the correct
+> "WAN" label on pre-Wi-Fi-7 gateways. The honest reading is now GATED on
+> the board model already decoded from the preload RPC (`networkBoxInfo.model`
+> = `GRBE331C` on the Wi-Fi 7 gateway): that model keeps the t_5e0aa78a
+> behavior (LAN bridge label, empty `wan.port`, jack journal "link not
+> exposed on anon bus"); every other model - including an unknown one when
+> the preload fails - keeps the pre-0.6.0 exactly-one-up heuristic, so the
+> old behavior is the safe default, never a new claim.
+> (2) `data.wan.ipv6` was taken blind from `ipv6-address[0]`. Selection now
+> mirrors the native agent's `globalIPv6()` (#2275): first GLOBAL address,
+> skipping ULA (fc00::/7), link-local (fe80::/10), loopback and
+> unspecified, `/prefix` stripped, deprecated (`preferred` 0 or false) only
+> as a fallback. Fixtures lead with ULA + link-local + a deprecated global
+> and suffix the real global with /64, pinning the selection.
+> (3) Nits: CHANGELOG plan label corrected to the real `plan 8 Gbps/8 Gbps`;
+> the plan chunk renders only when BOTH caps are present (no "plan /8
+> Gbps"); the fiber-jack entry is a service component - `up` stays true and
+> the component status rides the LABEL (an ISP outage must not render a
+> down jack link); `TestWanFailureOmitsSections` is nil-safe on `data.FDB`;
+> the serial dropped from the `fiber jack panel` journal line.
+
 ## 4. Recommended next batch (after GFIBER-WANIP's WAN slice)
 
 > **SHIPPED 2026-11-29 (t_690b555c, this batch's commit below):** items 1–3

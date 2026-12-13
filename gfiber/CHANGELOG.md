@@ -7,24 +7,39 @@
   the anonymous bus - the single ETHER row is the LAN bridge. The old
   "exactly one up interface = the fiber jack" heuristic (true on the
   pre-Wi-Fi-7 router) labelled that LAN port "WAN @ 2.5 Gbps", a claim the
-  chairman's 8276/8501 Mbps router speedtest disproves. The row is now
-  labelled honestly ("LAN bridge", negotiated speed kept), `wan.port` stays
-  an empty unknown, and `WanStatus.Jack` is nil by design.
+  chairman's 8276/8501 Mbps router speedtest disproves. On the Wi-Fi 7
+  gateway the row is now labelled honestly ("LAN bridge", negotiated speed
+  kept) and `wan.port` stays an empty unknown. The relabel is GATED on the
+  board model decoded from the preload RPC (`GRBE331C`): pre-Wi-Fi-7
+  gateways keep the old heuristic (their WAN really was a 2.5G port), and
+  an unknown model (preload failure this cycle) defaults to the heuristic
+  too - the old behavior is the safe default, never a new claim
+  (review round 2026-12-13).
 - **Fiber Jack panel truth added.** New cloud RPC `getonttopology` (batched
   with the other portal calls, best-effort) supplies the jack's identity and
   PLAN caps; the gateway row's port list gains a `fiber-jack` entry
-  ("Fiber Jack · GOXP330C · plan 8/8 Gbps/8 Gbps", up = component GREEN).
-  Plan caps are never presented as a negotiated link - the jack↔router
-  10GbE attachment is spec, not a readable measurement (Speed stays empty;
-  the server-computed summary-card plan field is not forced).
+  ("Fiber Jack · GOXP330C · plan 8 Gbps/8 Gbps · GREEN"). The entry
+  describes a service component, not a link: `up` is always true and the
+  component status rides the label, so an ISP outage never renders the jack
+  as a down link. The plan chunk renders only when BOTH caps are present
+  (never "plan /8 Gbps"). Plan caps are never presented as a negotiated
+  link - the jack-router 10GbE attachment is spec, not a readable
+  measurement (Speed stays empty; the server-computed summary-card plan
+  field is not forced).
 - **WAN IPv6 emitted (netpulse#2226).** The contract's `wan.ipv6` slot
   landed 2026-12-02 (#2274 contract, #2276 agent); the pusher already
-  decoded the box's delegated prefix each cycle and `applyWan` now maps it
-  onto `Wan.IPv6` (omitempty keeps the field absent when the ISP offers
-  none). `github.com/gnacho/netpulse/agent` bumped to the #2276 commit
-  (v1.5.8-0.20261202152122-37999277fe63).
-- Journal: `gfiber: fiber jack panel` line per cycle; `jack` field now reads
-  "link not exposed on anon bus".
+  decoded the box's addresses each cycle and `applyWan` now maps the
+  selected global onto `Wan.IPv6` (omitempty keeps the field absent when
+  the ISP offers none). Selection mirrors the native agent's
+  `globalIPv6()` (#2275, review round 2026-12-13): first GLOBAL address,
+  skipping ULA/fe80/loopback/unspecified, `/prefix` stripped, deprecated
+  (`preferred` 0 or false) only as a fallback - the array order the box
+  returns is never trusted blindly. `github.com/gnacho/netpulse/agent`
+  bumped to the #2276 commit (v1.5.8-0.20261202152122-37999277fe63).
+- Journal: `gfiber: fiber jack panel` line per cycle (no serial - hardware
+  identity noise); the `jack` field is model-gated like the labels:
+  "link not exposed on anon bus" on GRBE331C, the heuristic jack name on
+  every other model.
 
 ## 0.5.0
 

@@ -3,7 +3,7 @@
 Notable changes to the RouterOS integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
-## [Unreleased]
+## [0.1.10] - 2026-12-15
 
 ### Added
 

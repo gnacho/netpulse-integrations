@@ -31,13 +31,14 @@ func run(ctx context.Context) error {
 		return err
 	}
 	poller := routeros.New(routeros.Config{
-		Host:     host,
-		User:     user,
-		Password: password,
-		Insecure: os.Getenv("ROUTEROS_INSECURE") == "1",
-		APITLS:   os.Getenv("ROUTEROS_API_TLS") == "1",
-		CACert:   os.Getenv("ROUTEROS_CA_CERT"),
-		CertFP:   os.Getenv("ROUTEROS_CERT_FP"),
+		Host:       host,
+		User:       user,
+		Password:   password,
+		Insecure:   os.Getenv("ROUTEROS_INSECURE") == "1",
+		APITLS:     os.Getenv("ROUTEROS_API_TLS") == "1",
+		CACert:     os.Getenv("ROUTEROS_CA_CERT"),
+		CertFP:     os.Getenv("ROUTEROS_CERT_FP"),
+		PingTarget: os.Getenv("ROUTEROS_PING_TARGET"),
 	})
 	return pusher.Run(ctx, cfg, pusher.FromData(poller.Poll))
 }

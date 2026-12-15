@@ -71,6 +71,10 @@ type Config struct {
 	// certificates work without hostname verification. Mutually exclusive
 	// with CACert.
 	CertFP string
+	// PingTarget is the address the poller pings from the router to measure
+	// WAN latency and packet loss (issue #106). Empty disables the ping, the
+	// same way the native agent without WanPingTarget does not measure.
+	PingTarget string
 }
 
 // Poller owns the previous WAN counters so rates survive between polls.
@@ -955,26 +959,53 @@ func (p *Poller) pollAPI(ctx context.Context) (*probe.PayloadData, error) {
 	// that answer it in full, and a box that refuses both keeps the
 	// clients and pushes no rate, like any other missing menu.
 	routeRows, err := conn.queryRows("/ip/route/print")
-	wanIface := ""
+	wanRoute := wanRoute{}
 	if err != nil {
 		if !isMenuMissing(err) && !isPermissionDenied(err) {
 			return nil, err
 		}
 	} else {
-		wanIface = routerOSWANInterface(routeRows)
+		wanRoute = routerOSWANRoute(routeRows)
 	}
-	if wanIface == "" {
+	if wanRoute.iface == "" {
 		nativeRows, nativeErr := conn.queryRows("/routing/route/print")
 		if nativeErr != nil {
 			if !isMenuMissing(nativeErr) && !isPermissionDenied(nativeErr) {
 				return nil, nativeErr
 			}
 		} else {
-			wanIface = routerOSWANInterface(nativeRows)
+			wanRoute = routerOSWANRoute(nativeRows)
 		}
 	}
-	if wanIface != "" {
-		sys.RxBps, sys.TxBps = p.netRate(ifRows, wanIface)
+	if wanRoute.iface != "" {
+		sys.RxBps, sys.TxBps = p.netRate(ifRows, wanRoute.iface)
+	}
+	// #106: WAN telemetry (public address, gateway, protocol, DNS) for the
+	// connection panel and the topology Internet node, only when the box
+	// actually has a default route. The gateway doubles as the "default
+	// route" the topology shows: the egress interface names the owner.
+	if wanRoute.iface != "" {
+		wan, err := pollWan(conn, ifRows, wanRoute)
+		if err != nil {
+			return nil, err
+		}
+		if wan != nil {
+			data.Wan = wan
+		}
+	}
+	// #106: latency and packet loss to the configured target, measured from
+	// the router itself. Opt-in: an empty PingTarget sends no ping, like the
+	// native agent without WanPingTarget. A missing or refused menu means the
+	// box cannot ping, not a poll failure; any other error stays retryable.
+	if p.cfg.PingTarget != "" {
+		pingRows, err := conn.queryRows("/ping", "=address="+p.cfg.PingTarget, "=count=3")
+		if err != nil {
+			if !isMenuMissing(err) && !isPermissionDenied(err) {
+				return nil, err
+			}
+		} else {
+			sys.LatencyMs, sys.LossPct = routerOSPing(pingRows)
+		}
 	}
 	return data, nil
 }

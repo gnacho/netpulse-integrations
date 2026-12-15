@@ -1189,6 +1189,25 @@ func fixtureAPIReplies() map[string][][]byte {
 			testSentence("!re", "=dst-address=0.0.0.0/0", "=interface=ether1", "=gateway=192.168.1.1"),
 			done,
 		},
+		// #106: the WAN telemetry queries. The default route names ether1 as
+		// the egress, so the uplink address is the dynamic one on ether1 and
+		// the resolver list comes from the ISP dynamic servers.
+		"/ip/address/print": {
+			testSentence("!re", "=address=192.168.1.1/24", "=network=192.168.1.0", "=interface=bridge", "=dynamic=false"),
+			testSentence("!re", "=address=203.0.113.5/24", "=network=203.0.113.0", "=interface=ether1", "=dynamic=true"),
+			done,
+		},
+		"/ip/dns/print": {
+			testSentence("!re", "=servers=192.168.1.1", "=dynamic-servers=203.0.113.1,203.0.113.2"),
+			done,
+		},
+		"/ping": {
+			testSentence("!re", "=host=203.0.113.1", "=time=8ms", "=ttl=58"),
+			testSentence("!re", "=host=203.0.113.1", "=time=12ms", "=ttl=58"),
+			testSentence("!re", "=host=203.0.113.1", "=time=10ms", "=ttl=58"),
+			testSentence("!re", "=sent=3", "=received=3", "=packet-loss=0", "=avg-rtt=10ms"),
+			done,
+		},
 		// #74: este fixture es un router sin radios, así que los dos menús
 		// inalámbricos responden con un trap de menú ausente y el payload sale
 		// sin sección wireless, como antes.

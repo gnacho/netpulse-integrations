@@ -47,6 +47,9 @@ type integration struct {
 	Insecure     bool   `json:"insecure,omitempty"`
 	Site         string `json:"site,omitempty"`
 	WANInterface string `json:"wan_interface,omitempty"`
+	// PingTarget is RouterOS-only: the address the pusher pings from the
+	// router to measure WAN latency and packet loss. Empty disables it.
+	PingTarget string `json:"ping_target,omitempty"`
 	// APITLS is RouterOS-only. CACert and CertFP authenticate RouterOS
 	// and OPNsense certificates; CertFP also pins the Keenetic unit
 	// certificate (SPKI). Other vendors ignore them.
@@ -152,13 +155,14 @@ func buildPollers(entries []integration, defaultVersion string, logger *slog.Log
 			item.Close = poller.Close
 		case "routeros":
 			poller := routeros.New(routeros.Config{
-				Host:     entry.Host,
-				User:     entry.User,
-				Password: entry.Password,
-				Insecure: entry.Insecure,
-				APITLS:   entry.APITLS,
-				CACert:   entry.CACert,
-				CertFP:   entry.CertFP,
+				Host:       entry.Host,
+				User:       entry.User,
+				Password:   entry.Password,
+				Insecure:   entry.Insecure,
+				APITLS:     entry.APITLS,
+				CACert:     entry.CACert,
+				CertFP:     entry.CertFP,
+				PingTarget: entry.PingTarget,
 			}, logger)
 			item.Collect = poller.Poll
 		case "opnsense":

@@ -18,6 +18,8 @@ RouterOS is a closed appliance OS, so the native NetPulse agent cannot run on it
 - Flash size.
 - Firmware update state.
 - WAN traffic rates, calculated from counter deltas between polls.
+- WAN telemetry: the public address, gateway, protocol (pppoe/dhcp/static) and DNS servers of the uplink, detected from the active default route. This fills the connection panel and the topology Internet node.
+- WAN latency and packet loss, measured from the router with `ping` against a target you configure (`ping_target`). Off unless set, like the native agent without a ping target.
 
 The binary API is preferred. With `api_tls` enabled it connects over TLS to the api-ssl service (port 8729) and sends the login credentials only after the handshake has authenticated the router certificate. Without it the API speaks plaintext on port 8728, which keeps configurations written before TLS support existed working but sends the credentials in the clear: enable api-ssl on the router and set `api_tls` wherever those credentials would cross an untrusted link.
 
@@ -40,7 +42,8 @@ Add an object to the shared supervisor config's `integrations` array:
   "password": "REPLACE_WITH_ROUTEROS_PASSWORD",
   "api_tls": true,
   "cert_fp": "REPLACE_WITH_ROUTER_CERT_SHA256",
-  "insecure": false
+  "insecure": false,
+  "ping_target": "1.1.1.1"
 }
 ```
 
@@ -73,6 +76,7 @@ Or run the pusher on its own with these environment variables:
 | `ROUTEROS_CERT_FP` | no | SHA-256 fingerprint(s) of the router certificate, comma separated; alternative to `ROUTEROS_CA_CERT` |
 | `ROUTEROS_CA_CERT` | no | PEM file with the CA that signed the router certificate |
 | `ROUTEROS_INSECURE` | no | `1` skips TLS verification when no pin or CA is configured; the connection stays encrypted but unauthenticated |
+| `ROUTEROS_PING_TARGET` | no | Address to ping from the router to measure WAN latency and packet loss; empty disables the ping |
 | `NETPULSE_SERVER` | yes | NetPulse base URL, for example `https://netpulse.example:3000` |
 | `NETPULSE_TOKEN` | yes | Agent token for the external router |
 | `NETPULSE_SLUG` | yes | Router slug in NetPulse |
@@ -145,4 +149,6 @@ Logs go to stderr through `slog`. Successful cycles log `integration pushed` wit
 - RouterOS frames a word longer than 63 bytes with a `0x80`-prefixed two-byte length (then `0xC0`, `0xE0`, `0xF0`+4). A client that decodes a `0x40` tier instead consumes one content byte as a length, then waits for the absurd number of bytes that follows: the router looks completely silent, and menus whose rows carry long words - `/interface/ethernet/print`, `/ip/neighbor/print` - appear to never answer. Interface rows do contain words above 63 bytes (the `advertise=` and `supported=` lists), so check the framing of any diagnostic client before concluding the device is stuck.
 - If the binary API is disabled and REST is available over https, coverage drops to system data. Enable the api-ssl service for full coverage over TLS.
 - The plaintext API on 8728 keeps working for configurations without `api_tls`, but the login credentials travel in the clear on that link.
+- WAN telemetry is detected from the active default route (`/ip/route`, falling back to `/routing/route`), not configured: a router without a default route (an AP, a switch) reports no WAN section. The gateway doubles as the "default route" the topology Internet node shows.
+- Latency and packet loss come from one `/ping` with `count=3` per poll, run only when `ping_target` is set. Packet loss is read from the `packet-loss` summary; latency prefers `avg-rtt` and falls back to the mean of the per-reply `time` values. The exact `time` spelling varies across RouterOS versions, so an unreadable value is reported as unavailable rather than a fabricated zero.
 - The pusher does not use the OpenWrt agent self-upgrade path. Update it with your package manager or by replacing the binary.

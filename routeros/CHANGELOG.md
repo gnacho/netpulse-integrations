@@ -3,6 +3,19 @@
 Notable changes to the RouterOS integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- WAN telemetry: the public address, gateway, protocol (pppoe/dhcp/static) and
+  DNS servers of the uplink, detected from the active default route. This
+  fills the connection panel and the topology Internet node, which stayed
+  empty because the pusher never reported the `wan` section (#106).
+
+- WAN latency and packet loss, measured from the router with one `/ping`
+  (`count=3`) per poll, opt-in via the `ping_target` config (`ROUTEROS_PING_TARGET`
+  env). Off unless set, like the native agent without a ping target (#106).
+
 ## [0.1.9] - 2026-11-28
 
 ### Fixed

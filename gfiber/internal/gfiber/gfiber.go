@@ -536,13 +536,15 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 			p.log.Warn("gfiber: router-local WAN unavailable", "err", bs.wanErr)
 		} else if bs.wan != nil {
 			// Decoration first, WAN labelling last: both write
-			// fdb.ports, and applyWan's "WAN" label on the uplink jack
-			// is the one that must survive.
+			// fdb.ports, and the label gate is the board model
+			// (GRBE331C -> honest "LAN bridge" per t_5e0aa78a;
+			// every other model keeps the pre-0.6.0 "WAN"
+			// heuristic - review round 2026-12-13).
 			gw := p.meshGateway(bs.wan)
 			applyUnitExtras(data, gw)
 			applyWan(data, bs.wan)
 			p.log.Info("gfiber: box WAN", "ipv4", bs.wan.IPv4, "mask", netmaskCIDR(bs.wan.IPv4Net),
-				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan), "mesh_units", len(bs.wan.Mesh))
+				"ipv6", bs.wan.IPv6, "jack", wanJackString(bs.wan, wifi7Gateway(data)), "mesh_units", len(bs.wan.Mesh))
 			if gw != nil {
 				p.log.Info("gfiber: gateway mesh row", "mac", gw.MAC, "ipv6", strings.Join(gw.IPv6, ","),
 					"jacks", len(gw.Jacks), "bssids", len(gw.Bssids), "iface_macs", len(gw.IfaceMACs))
@@ -570,6 +572,22 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 		}
 		v6only := censusV6Only(data, censusRows)
 		p.logFreeDecodes(censusRows, v6only)
+	}
+	// Fiber jack panel truth (t_5e0aa78a scope expansion): the cloud's
+	// getonttopology names the jack and its PLAN caps - the only honest
+	// source for jack facts on the Wi-Fi 7 gateway, whose WAN interface
+	// the anonymous bus does not expose. Batched with the other cloud RPCs,
+	// best-effort (a failure journals and moves on). Rides AFTER the bus
+	// section because applyWan replaces fdb.ports and the pseudo-port must
+	// survive it.
+	var ont ontTopoResp
+	if err := p.get(ctx, "network-mgt/v2/portal/api/v1/getonttopology", &ont); err != nil {
+		p.log.Warn("gfiber: fiber jack panel unavailable", "err", err)
+	} else {
+		p.log.Info("gfiber: fiber jack panel", "model", ont.OntDetailed.Model,
+			"plan", ont.OntDetailed.MaxDownloadSpeed+"/"+ont.OntDetailed.MaxUploadSpeed,
+			"status", ont.InternetComponentStatus)
+		applyOntTopo(data, &ont)
 	}
 	var et extenderTopoResp
 	if err := p.get(ctx, "network-mgt/v2/portal/api/v1/getextenderstopology", &et); err != nil {

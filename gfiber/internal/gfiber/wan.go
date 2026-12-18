@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"sort"
 	"strconv"
@@ -48,9 +49,14 @@ type WanStatus struct {
 	IPv6    string // public WAN IPv6 ("" when the ISP offers none)
 
 	// Jacks are every Ethernet interface the router reports, in ifname
-	// order. Jack is the WAN-carrying jack: set only when exactly one
-	// interface is up with speed > 0 (the fiber appliance has one - the
-	// ONT drop). Ambiguity leaves it nil rather than guessing.
+	// order. Jack is the "exactly one interface up with speed > 0"
+	// heuristic result (the ONT-drop reading that was true on the
+	// pre-Wi-Fi-7 router, whose WAN really was a 2.5G port). Ambiguity
+	// leaves it nil rather than guessing. Whether the heuristic NAMES
+	// the WAN jack is decided at emit time from the board model: the
+	// Wi-Fi 7 gateway (GRBE331C) hides its WAN interface on the
+	// anonymous bus, so applyWan ignores Jack there (t_5e0aa78a) and
+	// labels the single up row the LAN bridge instead.
 	Jacks []EthJack
 	Jack  *EthJack
 
@@ -160,6 +166,15 @@ func (c *censusClient) wanWith(ctx context.Context, sid string) (*WanStatus, err
 		return nil, fmt.Errorf("network.topology: no row for router %q", c.host())
 	}
 	wan.Jacks = self.Jacks
+	// The "exactly one up interface = the ONT drop" heuristic is still
+	// computed here for EVERY model: on the pre-Wi-Fi-7 router it names
+	// the WAN jack correctly (its WAN really was a 2.5G port). On the
+	// Wi-Fi 7 gateway (t_5e0aa78a) the single up ETHER row is the LAN
+	// bridge - the chairman's 8276/8501 Mbps router speedtest disproves
+	// a 2.5G WAN beyond argument - so applyWan and the journal gate the
+	// heuristic's label on the board model (GRBE331C) and the jack's
+	// plan caps come from the cloud getonttopology RPC instead (see
+	// applyOntTopo).
 	var up []*EthJack
 	for i := range wan.Jacks {
 		if wan.Jacks[i].Up && wan.Jacks[i].Mbps > 0 {
@@ -202,10 +217,19 @@ func (c *censusClient) host() string {
 	return u.Host
 }
 
+// wanIPv6Addr is one entry of the wan object's "ipv6-address" array. The
+// box reports each address with its mask and preferred/valid lifetimes;
+// "preferred" arrives raw because 0, false and absent all mean different
+// things (same discipline as the native agent's ubusIPv6).
+type wanIPv6Addr struct {
+	Address   string          `json:"address"`
+	Preferred json.RawMessage `json:"preferred"`
+}
+
 // decodeWanDevices reads the wan interface out of data_repo.webinfo.devices:
 //
 //	{"lan":{...},"wan":{"up":true,"ipv4-address":[{"address":"1.2.3.4","mask":20}],
-//	  "ipv6-address":[{"address":"2605:...::1",...}]}}
+//	  "ipv6-address":[{"address":"2605:...::1","mask":64,"preferred":64756,"valid":86356}]}}
 func decodeWanDevices(raw json.RawMessage) (*WanStatus, error) {
 	var obj struct {
 		Wan *struct {
@@ -214,9 +238,7 @@ func decodeWanDevices(raw json.RawMessage) (*WanStatus, error) {
 				Address string `json:"address"`
 				Mask    int    `json:"mask"`
 			} `json:"ipv4-address"`
-			IPv6Address []struct {
-				Address string `json:"address"`
-			} `json:"ipv6-address"`
+			IPv6Address []wanIPv6Addr `json:"ipv6-address"`
 		} `json:"wan"`
 	}
 	if err := json.Unmarshal(raw, &obj); err != nil {
@@ -230,10 +252,55 @@ func decodeWanDevices(raw json.RawMessage) (*WanStatus, error) {
 		w.IPv4 = obj.Wan.IPv4Address[0].Address
 		w.IPv4Net = obj.Wan.IPv4Address[0].Mask
 	}
-	if len(obj.Wan.IPv6Address) > 0 {
-		w.IPv6 = obj.Wan.IPv6Address[0].Address
-	}
+	w.IPv6 = selectGlobalIPv6(obj.Wan.IPv6Address)
 	return w, nil
+}
+
+// selectGlobalIPv6 picks the address published as data.wan.ipv6, mirroring
+// the native agent's globalIPv6() (#2275): the first GLOBAL address,
+// skipping link-local (fe80::/10), ULA (fc00::/7), loopback and
+// unspecified, and stripping any /prefix. A deprecated address (preferred
+// lifetime at zero or false) is used only when nothing else remains, so a
+// box mid prefix-change still reports something instead of nothing. The
+// order the box returns is never trusted blindly.
+func selectGlobalIPv6(addrs []wanIPv6Addr) string {
+	fallback := ""
+	for _, a := range addrs {
+		raw := strings.TrimSpace(a.Address)
+		if i := strings.IndexByte(raw, '/'); i >= 0 {
+			raw = raw[:i]
+		}
+		addr, err := netip.ParseAddr(raw)
+		if err != nil || !addr.Is6() || addr.IsLinkLocalUnicast() || addr.IsPrivate() || addr.IsLoopback() || addr.IsUnspecified() {
+			continue
+		}
+		if deprecatedLifetime(a.Preferred) {
+			if fallback == "" {
+				fallback = addr.String()
+			}
+			continue
+		}
+		return addr.String()
+	}
+	return fallback
+}
+
+// deprecatedLifetime reports whether a raw "preferred" lifetime marks the
+// address deprecated: zero seconds or false. Absent, null or true mean "no
+// known expiry", which is not the same thing as deprecated (the native
+// agent's semantics, kept identical).
+func deprecatedLifetime(raw json.RawMessage) bool {
+	switch strings.TrimSpace(string(raw)) {
+	case "", "null":
+		return false
+	case "false":
+		return true
+	}
+	var seconds int64
+	if err := json.Unmarshal(raw, &seconds); err == nil {
+		return seconds == 0
+	}
+	return false
 }
 
 // topoDevice is one unit's row in network.topology: its addresses plus the
@@ -314,15 +381,40 @@ func unitExtrasFromMesh(mesh map[string]*MeshUnit, unitMAC string) *MeshUnit {
 	return mesh[strings.ToUpper(strings.TrimSpace(unitMAC))]
 }
 
+// wifi7Gateway reports whether the board model decoded from the preload
+// RPC names the Wi-Fi 7 gateway (GRBE331C). Only that model gets the
+// t_5e0aa78a reading: its anonymous bus hides the WAN interface, so the
+// single up ETHER row is the LAN bridge and wan.Port stays empty. Every
+// other model - including an unknown one (preload failed this cycle) -
+// keeps the pre-0.6.0 heuristic, where exactly one up interface IS the
+// WAN jack: the old behavior is the safe default, never a new claim.
+func wifi7Gateway(data *probe.PayloadData) bool {
+	if data == nil || data.System == nil || data.System.Board == nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(data.System.Board.Model), "GRBE331C")
+}
+
 // applyWan maps the box WAN truth onto the gateway payload. The addresses
-// fill the contract's wan section (the server's overview publicIp); the jack
-// rides fdb.ports, where the contract keeps per-port up/speed - the
-// WAN-carrying jack is labelled "WAN" the way an OpenWrt agent labels its
-// uplink port. A failed WAN probe leaves both sections absent, which the
-// server reads as "no new data", never as "down".
+// (v4 and v6) fill the contract's wan section (the server's overview
+// publicIp). The gateway's ETHER rows ride fdb.ports, labelled per the
+// board model (review round 2026-12-13): on the Wi-Fi 7 gateway every row
+// is the "LAN bridge" and wan.Port stays an empty unknown (t_5e0aa78a: the
+// box hides the WAN interface, and the 8276/8501 Mbps speedtest disproves
+// a 2.5G WAN); on every other model the heuristic jack keeps its "WAN"
+// label and wan.Port, exactly as before 0.6.0. A failed WAN probe leaves
+// both sections absent, which the server reads as "no new data", never as
+// "down".
 func applyWan(data *probe.PayloadData, w *WanStatus) {
+	wifi7 := wifi7Gateway(data)
 	wan := &probe.WanInfo{IP: w.IPv4, Device: "wan"}
-	if w.Jack != nil {
+	// The contract's v6 slot landed 2026-12-02 (netpulse#2226; #2274
+	// contract + #2276 agent): `data.wan.ipv6`, omitempty. The box reports
+	// the delegated WAN prefix on the same webinfo.devices call that
+	// carries v4, so the emit is free. When the ISP offers no v6 the field
+	// stays absent - the honest unknown, never an invented "".
+	wan.IPv6 = w.IPv6
+	if !wifi7 && w.Jack != nil {
 		wan.Port = w.Jack.Iface
 	}
 	data.Wan = wan
@@ -332,7 +424,10 @@ func applyWan(data *probe.PayloadData, w *WanStatus) {
 	ports := make([]probe.EthPort, 0, len(w.Jacks))
 	for _, j := range w.Jacks {
 		label := j.Iface
-		if w.Jack != nil && j.Iface == w.Jack.Iface {
+		switch {
+		case wifi7:
+			label = "LAN bridge"
+		case w.Jack != nil && j.Iface == w.Jack.Iface:
 			label = "WAN"
 		}
 		p := probe.EthPort{ID: j.Iface, Label: label, Up: j.Up}
@@ -368,8 +463,18 @@ func netmaskCIDR(prefix int) string {
 	return m.String()
 }
 
-// wanJackString names the WAN jack and its link for the journal.
-func wanJackString(w *WanStatus) string {
+// wanJackString names the WAN jack for the journal, under the same board
+// model gate as applyWan: on the Wi-Fi 7 gateway the anonymous bus does
+// not expose the jack's interface (t_5e0aa78a), so the honest answer is
+// "not exposed" and the plan caps ride the cloud getonttopology journal
+// line; on every other model the heuristic jack is named as before.
+func wanJackString(w *WanStatus, wifi7 bool) string {
+	if wifi7 {
+		if len(w.Jacks) == 0 {
+			return "-"
+		}
+		return "link not exposed on anon bus"
+	}
 	if w.Jack == nil {
 		if len(w.Jacks) == 0 {
 			return "-"
@@ -377,4 +482,58 @@ func wanJackString(w *WanStatus) string {
 		return "ambiguous"
 	}
 	return w.Jack.Iface + " " + fmtLinkSpeed(w.Jack.Mbps)
+}
+
+// ontTopoResp is the cloud getonttopology payload: the fiber jack's own
+// identity and PLAN caps (t_5e0aa78a scope expansion, chairman directive).
+// Live-verified shape (2026-12-02, hiro): {"internetComponentStatus":"GREEN",
+// "ontDetailed":{"model":"GOXP330C","nickname":"Fiber Jack",
+// "serialNumber":"JNCG…","maxDownloadSpeed":"8 Gbps","maxUploadSpeed":"8 Gbps"}}.
+type ontTopoResp struct {
+	InternetComponentStatus string `json:"internetComponentStatus"`
+	OntDetailed             struct {
+		Model            string `json:"model"`
+		Nickname         string `json:"nickname"`
+		SerialNumber     string `json:"serialNumber"`
+		MaxDownloadSpeed string `json:"maxDownloadSpeed"`
+		MaxUploadSpeed   string `json:"maxUploadSpeed"`
+	} `json:"ontDetailed"`
+}
+
+// applyOntTopo pushes the jack panel truth onto the gateway row as a
+// labeled port-list entry: the PLAN caps ("Fiber Jack · GOXP330C · plan
+// 8 Gbps/8 Gbps · GREEN"), never a negotiated link - the jack-router
+// 10GbE attachment is spec, not a readable measurement anywhere yet, so
+// Speed stays empty (t_5e0aa78a: "label honestly"). The entry describes a
+// SERVICE COMPONENT, not a link, so Up is always true and the component
+// status rides the LABEL (review round 2026-12-13): during an ISP outage
+// the row must not render as a down link while the jack itself is fine.
+// The plan chunk only renders when BOTH caps are present (a single-speed
+// payload must not read "plan /8 Gbps"). The summary-card plan field is
+// server-computed; this does not force it. Rides fdb.ports because that
+// is the contract's home for the unit detail's port list; requires a live
+// FDB (bus up) - when the bus is down the fact is journalled but not
+// pushed (best-effort, like every other section).
+func applyOntTopo(data *probe.PayloadData, ont *ontTopoResp) {
+	if ont == nil || data.FDB == nil {
+		return
+	}
+	if ont.OntDetailed.Model == "" && ont.OntDetailed.MaxDownloadSpeed == "" {
+		return // empty payload: nothing honest to say
+	}
+	label := "Fiber Jack"
+	if ont.OntDetailed.Model != "" {
+		label += " · " + ont.OntDetailed.Model
+	}
+	if ont.OntDetailed.MaxDownloadSpeed != "" && ont.OntDetailed.MaxUploadSpeed != "" {
+		label += " · plan " + ont.OntDetailed.MaxDownloadSpeed + "/" + ont.OntDetailed.MaxUploadSpeed
+	}
+	if status := strings.ToUpper(strings.TrimSpace(ont.InternetComponentStatus)); status != "" {
+		label += " · " + status
+	}
+	data.FDB.Ports = append(data.FDB.Ports, probe.EthPort{
+		ID:    "fiber-jack",
+		Label: label,
+		Up:    true,
+	})
 }

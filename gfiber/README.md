@@ -98,18 +98,38 @@ census (device off) is visible absence: free liveness signal.
 ## WAN truth & jack link speed (same anonymous session)
 
 The portal Internet section's numbers - public WAN IPv4/IPv6 and the fiber
-jack's negotiated speed - ride the box bus too, WITHOUT a router password:
-`data_repo.webinfo.devices` names the `wan` interface and its addresses,
-and `network.topology` carries each unit's per-interface media and speed
-(the router's own ETHER row, joined by the router address, is the jack).
-The privileged `network.interface dump` the SPA itself uses stays denied
-to the anonymous session (-32002) - the two webinfo objects are the
-granted lane, and all three reads share ONE session mint per cycle (the
-bus 500s under probe bursts). Mapping: `data.wan.{ip,device,port}` (the
-server's overview publicIp) and labelled `data.fdb.ports` entries carrying
-`up` + `speed` in agent format (`eth2 → "WAN" "2.5 Gbps"`). The IPv6 has
-no view field in the contract yet - it is journalled each cycle
-(`gfiber: box WAN ipv4=… mask=… ipv6=… jack=…`) and proposed upstream.
+jack's identity and PLAN caps - ride the box bus and the cloud portal,
+WITHOUT a router password: `data_repo.webinfo.devices` names the `wan`
+interface and its addresses, and `network.topology` carries each unit's
+per-interface media and speed (the router's own ETHER row, joined by the
+router address). The privileged `network.interface dump` the SPA itself
+uses stays denied to the anonymous session (-32002) - the two webinfo
+objects are the granted lane, and all three reads share ONE session mint
+per cycle (the bus 500s under probe bursts).
+
+The published v6 is the first GLOBAL address of the wan object - ULA,
+link-local, loopback and unspecified are skipped, any `/prefix` is
+stripped, and a deprecated address is only a fallback (the native agent's
+`globalIPv6()` semantics, #2275). It rides `data.wan.ipv6` (omitempty:
+absent when the ISP offers none, never an invented ""); v4 rides
+`data.wan.{ip,device}` (the server's overview publicIp).
+
+The gateway's ETHER rows ride `data.fdb.ports` (`up` + `speed` in agent
+format), labelled per the BOARD MODEL decoded from the preload RPC:
+
+- **GRBE331C (Wi-Fi 7 gateway):** the box hides its WAN interface on the
+  anonymous bus (t_5e0aa78a), so every row is labelled "LAN bridge" with
+  its negotiated speed, and `wan.port` stays an empty unknown. The jack's
+  truth comes from the cloud `getonttopology` RPC instead: a `fiber-jack`
+  port-list entry ("Fiber Jack · GOXP330C · plan 8 Gbps/8 Gbps · GREEN")
+  describing the SERVICE COMPONENT - `up` is always true and the
+  component status rides the label, so an ISP outage never renders the
+  jack as a down link. Plan caps are never presented as a negotiated link.
+- **Every other model (and an unknown one, when the preload failed):**
+  the pre-0.6.0 heuristic stands - exactly one up interface IS the WAN
+  jack, labelled "WAN" with `wan.port` set, down rows keep their ifname
+  labels. The old behavior is the safe default, never a new claim.
+
 Any WAN probe failure omits both sections (nil = no new data), never a
 false "down".
 

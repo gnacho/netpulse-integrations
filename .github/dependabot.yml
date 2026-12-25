@@ -1,0 +1,39 @@
+version: 2
+
+updates:
+  # Four modules, two of them indirect, and security updates already cover
+  # x/crypto and x/net reasonably well - those are exactly the modules that
+  # get published advisories. This is the smaller half here, unlike the other
+  # ten repos. It earns its place because both move often, and arriving at a
+  # release with a year-old x/net is avoidable by a scheduled pull request
+  # rather than by remembering.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  # The real finding of #109, and the class no advisory can reach: an action
+  # on a deprecated runtime never produces one. Four of the six stale pins
+  # were in release.yml, where a failure only surfaces mid-release.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions:
+        patterns:
+          - '*'

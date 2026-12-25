@@ -2,14 +2,14 @@ module github.com/gnacho/netpulse-integrations
 
 go 1.26.0
 
-require github.com/gnacho/netpulse/agent v1.5.8-0.20261202152122-37999277fe63
+require github.com/gnacho/netpulse/agent v1.5.10
 
 require (
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.62.0
+	golang.org/x/net v0.65.0
 )
 
 require (
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )

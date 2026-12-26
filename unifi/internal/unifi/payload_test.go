@@ -522,3 +522,50 @@ func TestMalformedSystemFiguresAreIgnored(t *testing.T) {
 		t.Errorf("memory = %+v, want the numeric strings decoded", sys.SysInfo.Memory)
 	}
 }
+
+// #113: a device type this build does not map is dropped from the payload. The
+// drop is deliberate; being unable to tell it happened was the bug.
+func TestUnmappedTypesAreCountedSoTheyCanBeReported(t *testing.T) {
+	devs := []rawDevice{
+		{MAC: "74:ac:b9:00:00:01", Type: "usw"},
+		{MAC: "74:ac:b9:00:00:02", Type: "uap"},
+		{MAC: "74:ac:b9:00:00:03", Type: "udm"},
+		{MAC: "74:ac:b9:00:00:04", Type: "ubb"},
+		{MAC: "74:ac:b9:00:00:05", Type: "ubb"},
+		{MAC: "74:ac:b9:00:00:06", Type: "up"},
+		{MAC: "74:ac:b9:00:00:07", Type: ""},
+	}
+	got := unmappedTypes(devs)
+	want := map[string]int{"ubb": 2, "up": 1, "": 1}
+	if len(got) != len(want) {
+		t.Fatalf("unmappedTypes = %v, want %v", got, want)
+	}
+	for typ, n := range want {
+		if got[typ] != n {
+			t.Errorf("type %q counted %d times, want %d", typ, got[typ], n)
+		}
+	}
+}
+
+func TestMappedTypesAloneAreNotReported(t *testing.T) {
+	devs := []rawDevice{
+		{MAC: "74:ac:b9:00:00:01", Type: "usw"},
+		{MAC: "74:ac:b9:00:00:02", Type: "uap"},
+		{MAC: "74:ac:b9:00:00:03", Type: "ugw"},
+		{MAC: "74:ac:b9:00:00:04", Type: "uxg"},
+	}
+	if got := unmappedTypes(devs); len(got) != 0 {
+		t.Fatalf("unmappedTypes = %v, want nothing to report", got)
+	}
+}
+
+// A Cloud Key is not a network node and never was meant to reach the map, so
+// it must not be reported as unsupported hardware.
+func TestTheCloudKeyIsNotReportedAsUnsupported(t *testing.T) {
+	for _, typ := range []string{"uck", "UCK", "uck-g2-plus", " uckg2 "} {
+		devs := []rawDevice{{MAC: "74:ac:b9:00:00:08", Type: typ}}
+		if got := unmappedTypes(devs); len(got) != 0 {
+			t.Errorf("type %q reported as %v, want the controller host ignored", typ, got)
+		}
+	}
+}

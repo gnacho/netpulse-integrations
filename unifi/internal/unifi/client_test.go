@@ -616,3 +616,24 @@ func TestLoginRejectedOnEveryPathIsTerminal(t *testing.T) {
 		t.Fatalf("rejection on every path must be terminal, got %T: %v", err, err)
 	}
 }
+
+// #113: the warning is worth one line per type for the life of the process. A
+// site with unsupported hardware keeps it on every tick, and repeating the
+// line every poll would bury the rest of the journal.
+func TestUnmappedTypesAreReportedOncePerType(t *testing.T) {
+	p := New(Config{Host: "controller.invalid"})
+
+	first := p.reportUnmapped(map[string]int{"ubb": 2, "up": 1})
+	if len(first) != 2 || first[0] != "ubb" || first[1] != "up" {
+		t.Fatalf("first poll reported %v, want both types in a stable order", first)
+	}
+	if again := p.reportUnmapped(map[string]int{"ubb": 2, "up": 1}); len(again) != 0 {
+		t.Errorf("second poll reported %v, want silence on types already reported", again)
+	}
+	if fresh := p.reportUnmapped(map[string]int{"ubb": 2, "uxg-lite": 1}); len(fresh) != 1 || fresh[0] != "uxg-lite" {
+		t.Errorf("a new type reported %v, want only the one never seen before", fresh)
+	}
+	if none := p.reportUnmapped(nil); len(none) != 0 {
+		t.Errorf("a clean poll reported %v, want nothing", none)
+	}
+}

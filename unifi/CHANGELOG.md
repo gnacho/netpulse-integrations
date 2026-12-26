@@ -3,6 +3,19 @@
 Notable changes to the UniFi integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
+## [0.1.8] - 2026-12-26
+
+### Fixed
+
+- A managed device whose controller type this build does not map was left out
+  of the map with no trace in the log, so an operator saw gear missing and had
+  no way to find out why. Unknown types are still dropped rather than guessed,
+  because inventing a family would put fabricated nodes on the map, but each
+  one is now logged once per type for the life of the process, with the type
+  string and a device count only. Names, MAC addresses and IP addresses stay
+  out of the journal. A Cloud Key is excluded on purpose: it hosts the
+  controller, forwards no traffic and was never meant to reach the map (#113).
+
 ## [0.1.7] - 2026-12-12
 
 ### Fixed

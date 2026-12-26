@@ -153,6 +153,36 @@ func (d rawDevice) kind() string {
 	}
 }
 
+// isNotANetworkNode tells the hardware that is absent from the map by design
+// from the hardware that is absent because we do not know what it is. A Cloud
+// Key hosts the controller and forwards no traffic: it is not a node, it has
+// no uplink port to hang off, and warning about it every time would train the
+// operator to ignore the line that matters. Gen2 and Gen2+ report the same
+// "uck" family with the generation in the model, so the prefix covers them.
+func isNotANetworkNode(typ string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(typ)), "uck")
+}
+
+// unmappedTypes counts the devices kind() refuses to classify, grouped by the
+// type string the controller reported. Dropping them is deliberate (guessing
+// would put invented nodes on the map), but doing it in silence left the
+// operator with gear missing and no explanation (#113). An empty type is
+// counted under "" on purpose: a device with no type at all is just as absent
+// from the map, and hiding that would defeat the point.
+func unmappedTypes(devs []rawDevice) map[string]int {
+	var counts map[string]int
+	for _, d := range devs {
+		if d.kind() != "" || isNotANetworkNode(d.Type) {
+			continue
+		}
+		if counts == nil {
+			counts = map[string]int{}
+		}
+		counts[strings.TrimSpace(d.Type)]++
+	}
+	return counts
+}
+
 func (d rawDevice) mac() string { return normalizeMAC(d.MAC) }
 
 func (p rawPort) isUp() bool {

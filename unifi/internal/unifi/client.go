@@ -19,9 +19,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +55,9 @@ type Poller struct {
 
 	mu   sync.Mutex
 	base string
+	// warned remembers the controller types already reported as unmapped, so
+	// the line is logged once per type and not on every tick (#113).
+	warned map[string]bool
 }
 
 // New builds a poller. A zero timeout becomes ten seconds.
@@ -99,9 +104,10 @@ func (p *Poller) collectFrom(ctx context.Context, bases []string) (*probe.Payloa
 		if err != nil {
 			return nil, "", err
 		}
-		data, err := c.poll(ctx)
+		data, unmapped, err := c.poll(ctx)
 		if err == nil {
 			p.remember(base)
+			p.reportUnmapped(unmapped)
 			return data, base, nil
 		}
 		var authErr *AuthenticationError
@@ -142,6 +148,37 @@ func (p *Poller) remember(base string) {
 	p.mu.Lock()
 	p.base = base
 	p.mu.Unlock()
+}
+
+// reportUnmapped logs the controller device types this build does not map, one
+// line per type for the life of the poller: a site with unsupported hardware
+// stays unsupported on every tick, and repeating it would be noise (#113).
+// Only the type string and a count are logged. Names, MACs and addresses are
+// somebody's network inventory and have no business in our journal.
+// It returns the types reported by this call, which is what the test asserts
+// on instead of capturing the global logger.
+func (p *Poller) reportUnmapped(counts map[string]int) []string {
+	if len(counts) == 0 {
+		return nil
+	}
+	p.mu.Lock()
+	if p.warned == nil {
+		p.warned = map[string]bool{}
+	}
+	fresh := make([]string, 0, len(counts))
+	for typ := range counts {
+		if !p.warned[typ] {
+			p.warned[typ] = true
+			fresh = append(fresh, typ)
+		}
+	}
+	p.mu.Unlock()
+	sort.Strings(fresh)
+	for _, typ := range fresh {
+		slog.Warn("unifi: controller device type not supported, devices left out of the map",
+			"type", typ, "devices", counts[typ], "site", p.cfg.Site)
+	}
+	return fresh
 }
 
 // controller is a logged-in HTTP session against one controller base URL.
@@ -271,20 +308,22 @@ func (c *controller) login(ctx context.Context) error {
 	return fmt.Errorf("unifi: login failed on all endpoints: %w (attempts: %s)", lastErr, detail)
 }
 
-// poll logs in and reads one full snapshot from this base URL.
-func (c *controller) poll(ctx context.Context) (*probe.PayloadData, error) {
+// poll logs in and reads one full snapshot from this base URL. The second
+// return value counts the devices whose type this build does not map: they are
+// dropped from the payload, and the caller is the one that says so (#113).
+func (c *controller) poll(ctx context.Context) (*probe.PayloadData, map[string]int, error) {
 	if err := c.login(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	devs, err := c.devices(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cls, err := c.clients(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return buildPayload(devs, cls), nil
+	return buildPayload(devs, cls), unmappedTypes(devs), nil
 }
 
 // get fetches one site-scoped endpoint of the logged-in session. UniFi OS

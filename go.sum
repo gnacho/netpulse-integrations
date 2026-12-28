@@ -1,5 +1,7 @@
 github.com/gnacho/netpulse/agent v1.5.10 h1:9UIE0kEF6NXpndWpS1q/Eud9YcXNaxHn1PIQ6ItmN5Q=
 github.com/gnacho/netpulse/agent v1.5.10/go.mod h1:xIb+658hrSoKezMWIqVr6lcJQZtoJGDZgWKl7H+2ycE=
+github.com/gnacho/netpulse/agent v1.5.12 h1:jUrhz+XV4fKoBYyp425WnlRZpqdd6TGZhH6a07Y1i7o=
+github.com/gnacho/netpulse/agent v1.5.12/go.mod h1:xIb+658hrSoKezMWIqVr6lcJQZtoJGDZgWKl7H+2ycE=
 golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=
 golang.org/x/crypto v0.62.0/go.mod h1:qywgRrkk8CUzHAezvsBJWGQjrBXHTAgebh8POubonFg=
 golang.org/x/net v0.65.0 h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=

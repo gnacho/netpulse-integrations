@@ -414,7 +414,11 @@ func buildPayload(devs []rawDevice, cls []rawClient) *probe.PayloadData {
 			}
 			continue
 		}
-		wireless[mac] = probe.WirelessClient{SignalDbm: c.signalDbm(), Band: band(c.Radio)}
+		// #112: the AP the station is on, straight from the controller. The
+		// server needs it to say which AP a station hangs from when one
+		// pusher speaks for several, and to see roams between them. Empty
+		// when the controller does not report it.
+		wireless[mac] = probe.WirelessClient{SignalDbm: c.signalDbm(), Band: band(c.Radio), ApBssid: normalizeMAC(c.APMAC)}
 	}
 	data.Wireless = &probe.WirelessData{Clients: wireless}
 	data.ClientBw = &probe.ClientBwData{Available: true, Hosts: hosts}

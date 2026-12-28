@@ -39,6 +39,27 @@ func TestRawClientDecodesNameAndHostname(t *testing.T) {
 	}
 }
 
+// #112: a wireless station carries the MAC of the AP the controller says it
+// is on, normalised like every other MAC; a station the controller gives no
+// AP for has none, and wired clients stay out of the wireless map.
+func TestWirelessClientCarriesItsAP(t *testing.T) {
+	cls := []rawClient{
+		{MAC: "d8:3a:dd:00:00:0b", Radio: "na", Signal: -60, APMAC: "74:ac:b9:00:00:22"},
+		{MAC: "d8:3a:dd:00:00:0c", Radio: "ng", Signal: -61},
+		{MAC: "d8:3a:dd:00:00:0d", IsWired: true, SwitchMAC: "74:ac:b9:00:00:02", SwitchPort: 3},
+	}
+	got := buildPayload(nil, cls).Wireless.Clients
+	if c := got["D8:3A:DD:00:00:0B"]; c.ApBssid != "74:AC:B9:00:00:22" {
+		t.Fatalf("ApBssid = %q, quiero la MAC del AP en mayúsculas", c.ApBssid)
+	}
+	if c := got["D8:3A:DD:00:00:0C"]; c.ApBssid != "" {
+		t.Fatalf("sin AP en el controlador: ApBssid = %q, quiero vacío", c.ApBssid)
+	}
+	if _, ok := got["D8:3A:DD:00:00:0D"]; ok {
+		t.Fatal("un cliente cableado no va en el mapa wireless")
+	}
+}
+
 func TestClientNamesBecomeReservations(t *testing.T) {
 	cls := []rawClient{
 		// Alias wins over the announced hostname.

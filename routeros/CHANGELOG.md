@@ -3,6 +3,19 @@
 Notable changes to the RouterOS integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Internet health: when NetPulse asks for it, the router pings the configured
+  addresses on its own clock and the rounds travel with the next push, with a
+  traceroute every 6 hours and on a confirmed outage. The API user needs the
+  `test` policy. DNS resolver checks are not available on RouterOS (#117).
+
+### Fixed
+
+- Latency stayed empty on RouterOS 7, which writes times as `9ms228us` (#117).
+
 ## [0.1.10] - 2026-12-15
 
 ### Added

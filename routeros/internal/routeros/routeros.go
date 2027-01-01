@@ -89,6 +89,8 @@ type Poller struct {
 
 	mu   sync.Mutex
 	prev *rateSample
+
+	internet *internetMonitor
 }
 
 // New builds a poller. A zero timeout becomes ten seconds. The optional
@@ -102,11 +104,21 @@ func New(cfg Config, loggers ...*slog.Logger) *Poller {
 		logger = loggers[0]
 	}
 	tlsCfg, err := buildTLSConfig(cfg)
-	return &Poller{cfg: cfg, logger: logger, tls: tlsCfg, err: err}
+	return &Poller{cfg: cfg, logger: logger, tls: tlsCfg, err: err, internet: newInternetMonitor()}
 }
 
-// Poll tries the binary API first and REST second.
+// Poll tries the binary API first and REST second, and adds the Internet
+// rounds not delivered yet.
 func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
+	data, err := p.poll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.internet.fill(data, p.cfg.PingTarget == "")
+	return data, nil
+}
+
+func (p *Poller) poll(ctx context.Context) (*probe.PayloadData, error) {
 	if p.err != nil {
 		return nil, p.err
 	}
@@ -776,7 +788,8 @@ func readRouterOSLen(r *bufio.Reader) (int, error) {
 	}
 }
 
-func (p *Poller) pollAPI(ctx context.Context) (*probe.PayloadData, error) {
+// dialAPI opens a binary API session with the configured port and trust.
+func (p *Poller) dialAPI(ctx context.Context) (*routerOSAPIConn, error) {
 	port := "8728"
 	if p.cfg.APITLS {
 		port = "8729"
@@ -788,7 +801,11 @@ func (p *Poller) pollAPI(ctx context.Context) (*probe.PayloadData, error) {
 	if !p.cfg.APITLS {
 		tlsCfg = nil
 	}
-	conn, err := dialRouterOSAPI(ctx, apiHost(p.cfg.Host), port, p.cfg.User, p.cfg.Password, p.cfg.Timeout, tlsCfg)
+	return dialRouterOSAPI(ctx, apiHost(p.cfg.Host), port, p.cfg.User, p.cfg.Password, p.cfg.Timeout, tlsCfg)
+}
+
+func (p *Poller) pollAPI(ctx context.Context) (*probe.PayloadData, error) {
+	conn, err := p.dialAPI(ctx)
 	if err != nil {
 		return nil, err
 	}

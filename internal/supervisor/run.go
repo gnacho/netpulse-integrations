@@ -20,6 +20,10 @@ type Poller struct {
 	Interval time.Duration
 	Collect  func(context.Context) (*probe.PayloadData, error)
 	Close    func(context.Context) error
+	// Background, when set, runs next to the poll loop until ctx ends.
+	Background func(context.Context)
+	// Delivered, when set, gets what an accepted push sent and the answer.
+	Delivered func(sent *probe.PayloadData, answer []byte)
 	// TerminalBackoff paces the retries after a terminal poll failure. The
 	// zero value uses the package defaults (5 minutes doubling up to 1 hour).
 	TerminalBackoff backoff.Terminal
@@ -50,6 +54,13 @@ func Run(ctx context.Context, client *push.Client, pollers []Poller, logger *slo
 			defer wg.Done()
 			runPoller(ctx, client, p, logger)
 		}()
+		if p.Background != nil {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				p.Background(ctx)
+			}()
+		}
 	}
 	<-ctx.Done()
 	for _, p := range pollers {
@@ -102,12 +113,15 @@ func runPoller(ctx context.Context, client *push.Client, p Poller, logger *slog.
 				Kind: "external", Interval: int(p.Interval.Seconds()), Data: *data,
 			}
 			pushCtx, pushCancel := context.WithTimeout(ctx, 15*time.Second)
-			err = client.Send(pushCtx, p.Token, payload)
+			answer, err := client.Exchange(pushCtx, p.Token, payload)
 			pushCancel()
 			if err != nil {
 				logger.Warn("integration push failed", "vendor", p.Vendor, "slug", p.Slug, "error", err)
 			} else {
 				logger.Info("integration pushed", "vendor", p.Vendor, "slug", p.Slug)
+				if p.Delivered != nil {
+					p.Delivered(&payload.Data, answer)
+				}
 			}
 		}
 		if wait := time.Until(next); wait > 0 {

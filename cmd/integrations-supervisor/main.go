@@ -165,6 +165,8 @@ func buildPollers(entries []integration, defaultVersion string, logger *slog.Log
 				PingTarget: entry.PingTarget,
 			}, logger)
 			item.Collect = poller.Poll
+			item.Background = poller.RunInternet
+			item.Delivered = poller.Delivered
 		case "opnsense":
 			poller := opnsense.New(opnsense.Config{
 				Host: entry.Host, APIKey: entry.User, APISecret: entry.Password,

@@ -122,29 +122,41 @@ func sameOriginRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// Send marshals once, then signs and sends those exact bytes.
+// maxAnswer bounds how much of an accepted push's answer is read.
+const maxAnswer = 64 << 10
+
+// Send delivers a payload and ignores what the server answers.
 func (c *Client) Send(ctx context.Context, token string, payload probe.Payload) error {
+	_, err := c.Exchange(ctx, token, payload)
+	return err
+}
+
+// Exchange marshals once, then signs and sends those exact bytes. It returns
+// the body of the answer, where NetPulse says what it wants measured. A body
+// that cannot be read does not fail a push the server already accepted.
+func (c *Client) Exchange(ctx context.Context, token string, payload probe.Payload) ([]byte, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("marshal payload: %w", err)
+		return nil, fmt.Errorf("marshal payload: %w", err)
 	}
 	sig := hmac.New(sha256.New, []byte(token))
 	_, _ = sig.Write(body)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.server+"/api/ingest/agent", bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("create ingest request: %w", err)
+		return nil, fmt.Errorf("create ingest request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("X-Agent-Signature", hex.EncodeToString(sig.Sum(nil)))
 	response, err := c.http.Do(request)
 	if err != nil {
-		return fmt.Errorf("send ingest request: %w", err)
+		return nil, fmt.Errorf("send ingest request: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusAccepted || response.StatusCode == http.StatusOK {
-		return nil
+		answer, _ := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
+		return answer, nil
 	}
 	message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-	return fmt.Errorf("ingest returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(message)))
+	return nil, fmt.Errorf("ingest returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(message)))
 }

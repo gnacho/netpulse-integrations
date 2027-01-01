@@ -3,6 +3,13 @@
 Notable changes to the Bbox integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
+## [0.1.4] - 2027-01-01
+
+### Changed
+
+- No changes to the Bbox poller. This tag also builds the shared supervisor,
+  which now includes `routeros` 0.1.11 and `unifi` 0.1.9. See their changelogs.
+
 ## [0.1.3] - 2026-12-12
 
 ### Changed

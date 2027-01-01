@@ -3,7 +3,7 @@
 Notable changes to the RouterOS integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
-## [Unreleased]
+## [0.1.11] - 2027-01-01
 
 ### Added
 
@@ -15,6 +15,11 @@ follows Keep a Changelog and semantic versioning.
 ### Fixed
 
 - Latency stayed empty on RouterOS 7, which writes times as `9ms228us` (#117).
+
+- Wireless clients had no band on a radio left on its default channel. The band
+  was read from the configured frequency, which is unset until somebody pins
+  it. It now comes from the channel in use, and the radios are reported with
+  their channel too (#87).
 
 ## [0.1.10] - 2026-12-15
 

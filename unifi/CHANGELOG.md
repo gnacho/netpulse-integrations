@@ -3,6 +3,14 @@
 Notable changes to the UniFi integration are documented here. The format
 follows Keep a Changelog and semantic versioning.
 
+## [0.1.9] - 2027-01-01
+
+### Added
+
+- Each wireless client now says which access point it is on. NetPulse 2.62.0 or
+  newer uses it to place the client under that access point and to record a
+  roam between two access points of the same controller (#101, #112).
+
 ## [0.1.8] - 2026-12-26
 
 ### Fixed

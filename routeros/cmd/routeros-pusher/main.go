@@ -40,6 +40,8 @@ func run(ctx context.Context) error {
 		CertFP:     os.Getenv("ROUTEROS_CERT_FP"),
 		PingTarget: os.Getenv("ROUTEROS_PING_TARGET"),
 	})
+	cfg.Delivered = poller.Delivered
+	go poller.RunInternet(ctx)
 	return pusher.Run(ctx, cfg, pusher.FromData(poller.Poll))
 }
 

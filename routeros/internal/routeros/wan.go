@@ -17,6 +17,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gnacho/netpulse/agent/probe"
 )
@@ -264,7 +265,8 @@ func parseRouterOSPercent(raw string) float64 {
 	return n
 }
 
-// parseRouterOSMs reads a latency in milliseconds ("8", "8ms", "8.5ms").
+// parseRouterOSMs reads a latency as milliseconds: a bare number ("8") or the
+// units RouterOS writes, which v7 splits ("9ms228us", "363us", "1s20ms").
 // Duration spellings ("00:00:00") and timeouts are not a latency and return
 // ok=false.
 func parseRouterOSMs(raw string) (float64, bool) {
@@ -272,12 +274,14 @@ func parseRouterOSMs(raw string) (float64, bool) {
 	if raw == "" || strings.Contains(raw, ":") {
 		return 0, false
 	}
-	raw = strings.TrimSpace(strings.TrimSuffix(raw, "ms"))
-	n, err := strconv.ParseFloat(raw, 64)
-	if err != nil || n < 0 {
+	if n, err := strconv.ParseFloat(raw, 64); err == nil {
+		return n, n >= 0
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 0 {
 		return 0, false
 	}
-	return n, true
+	return float64(d.Microseconds()) / 1000, true
 }
 
 func floatPtr(v float64) *float64 { return &v }

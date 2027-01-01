@@ -25,6 +25,8 @@ type Config struct {
 	// TerminalBackoff paces the retries after a terminal poll failure. The
 	// zero value uses the package defaults (5 minutes doubling up to 1 hour).
 	TerminalBackoff backoff.Terminal
+	// Delivered, when set, gets what an accepted push sent and the answer.
+	Delivered func(sent *probe.PayloadData, answer []byte)
 }
 
 // CollectFunc obtains a payload from one integration. Run fills the common envelope fields.
@@ -101,7 +103,11 @@ func Push(ctx context.Context, cfg Config, payload *probe.Payload) error {
 	if cfg.PushClient == nil {
 		return fmt.Errorf("shared NetPulse push client is required")
 	}
-	return cfg.PushClient.Send(ctx, cfg.Token, *payload)
+	answer, err := cfg.PushClient.Exchange(ctx, cfg.Token, *payload)
+	if err == nil && cfg.Delivered != nil {
+		cfg.Delivered(&payload.Data, answer)
+	}
+	return err
 }
 
 // Run collects immediately and then at the configured interval until ctx is cancelled.

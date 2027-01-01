@@ -20,6 +20,7 @@ RouterOS is a closed appliance OS, so the native NetPulse agent cannot run on it
 - WAN traffic rates, calculated from counter deltas between polls.
 - WAN telemetry: the public address, gateway, protocol (pppoe/dhcp/static) and DNS servers of the uplink, detected from the active default route. This fills the connection panel and the topology Internet node.
 - WAN latency and packet loss, measured from the router with `ping` against a target you configure (`ping_target`). Off unless set, like the native agent without a ping target.
+- Internet health, when the router is the main one in NetPulse: the router pings the addresses set in NetPulse once a minute, repeats a round nobody answered after 10 seconds, and takes a traceroute every 6 hours and when an outage is confirmed. There is nothing to configure here. It needs the binary API and an API user whose group has the `test` policy.
 
 The binary API is preferred. With `api_tls` enabled it connects over TLS to the api-ssl service (port 8729) and sends the login credentials only after the handshake has authenticated the router certificate. Without it the API speaks plaintext on port 8728, which keeps configurations written before TLS support existed working but sends the credentials in the clear: enable api-ssl on the router and set `api_tls` wherever those credentials would cross an untrusted link.
 
@@ -51,7 +52,7 @@ TLS trust settings for the router connection (api-ssl and https REST):
 
 | Field | Meaning |
 |---|---|
-| `api_tls` | `true` dials the binary API over TLS. The default port becomes 8729; `host` with an explicit port still wins. Without it the API is plaintext on 8728 |
+| `api_tls` | `true` dials the binary API over TLS. The port is 8729; a port written in `host` is only used for REST. Without it the API is plaintext on 8728 |
 | `cert_fp` | Comma-separated SHA-256 fingerprints (64 hex chars) of acceptable router certificates. A TLS connection is accepted only when the router's leaf certificate hashes to one of them, so self-signed certificates work without hostname verification |
 | `ca_cert` | PEM file with the CA that signed the router certificate, verified through standard x509 verification |
 | `insecure` | `true` skips TLS verification: the connection is encrypted but unauthenticated. Only used when no pin or CA is configured |
@@ -70,7 +71,7 @@ Or run the pusher on its own with these environment variables:
 | Variable | Required | Meaning |
 |---|---|---|
 | `ROUTEROS_HOST` | yes | Router host or REST base URL, for example `192.168.88.1` or `https://192.168.88.1:8443`. A plaintext `http://` REST URL is rejected |
-| `ROUTEROS_USER` | yes | RouterOS API user with read access |
+| `ROUTEROS_USER` | yes | RouterOS API user whose group has the `read`, `api` and `test` policies; without `test` the router refuses to ping |
 | `ROUTEROS_PASS` | yes | Password for that user |
 | `ROUTEROS_API_TLS` | no | `1` dials the binary API over TLS (api-ssl, port 8729 by default) |
 | `ROUTEROS_CERT_FP` | no | SHA-256 fingerprint(s) of the router certificate, comma separated; alternative to `ROUTEROS_CA_CERT` |
@@ -150,5 +151,7 @@ Logs go to stderr through `slog`. Successful cycles log `integration pushed` wit
 - If the binary API is disabled and REST is available over https, coverage drops to system data. Enable the api-ssl service for full coverage over TLS.
 - The plaintext API on 8728 keeps working for configurations without `api_tls`, but the login credentials travel in the clear on that link.
 - WAN telemetry is detected from the active default route (`/ip/route`, falling back to `/routing/route`), not configured: a router without a default route (an AP, a switch) reports no WAN section. The gateway doubles as the "default route" the topology Internet node shows.
-- Latency and packet loss come from one `/ping` with `count=3` per poll, run only when `ping_target` is set. Packet loss is read from the `packet-loss` summary; latency prefers `avg-rtt` and falls back to the mean of the per-reply `time` values. The exact `time` spelling varies across RouterOS versions, so an unreadable value is reported as unavailable rather than a fabricated zero.
+- Latency and packet loss come from one `/ping` with `count=3` per poll, run only when `ping_target` is set. Packet loss is read from the `packet-loss` summary; latency prefers `avg-rtt` and falls back to the mean of the per-reply `time` values. RouterOS 7 writes times as `9ms228us`, older versions as `9ms`; an unreadable value is reported as unavailable rather than a fabricated zero.
+- Internet health rounds wait in memory until a push delivers them. A round that could not be measured, because the router API was unreachable or refused the ping, is dropped and logged: it is not an Internet outage.
+- The DNS resolver checks of Internet health are not available. RouterOS answers `/resolve` from its own cache, even when a server is named, so the result would not describe that resolver.
 - The pusher does not use the OpenWrt agent self-upgrade path. Update it with your package manager or by replacing the binary.

@@ -1,0 +1,5 @@
+{"total":3,"rowCount":3,"current":1,"rows":[
+{"uuid":"WAN2_DHCP","name":"WAN2_DHCP","ipprotocol":"inet","upstream":false,"defaultgw":false,"status":"Online","delay":"48.3 ms","stddev":"2.0 ms","loss":"4.0 %"},
+{"uuid":"WAN_DHCP6","name":"WAN_DHCP6","ipprotocol":"inet6","upstream":false,"defaultgw":true,"status":"Online","delay":"12.9 ms","stddev":"0.4 ms","loss":"0.0 %"},
+{"uuid":"WAN_DHCP","name":"WAN_DHCP","ipprotocol":"inet","upstream":true,"defaultgw":true,"status":"Online","delay":"9.4 ms","stddev":"0.6 ms","loss":"1.5 %"}
+]}

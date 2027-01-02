@@ -237,8 +237,25 @@ type cpuSample struct {
 	Idle  int `json:"idle"`
 }
 
+// gatewayRow: una puerta de enlace con lo que mide dpinger. `defaultgw` marca la
+// que está en uso ahora mismo, una por familia IP. Sin monitor, o sin datos
+// todavía, delay y loss llegan como "~" (#121).
+type gatewayRow struct {
+	IPProtocol string `json:"ipprotocol"`
+	DefaultGW  bool   `json:"defaultgw"`
+	Delay      string `json:"delay"`
+	Loss       string `json:"loss"`
+}
+
+type gatewaySearch struct {
+	Rows []gatewayRow `json:"rows"`
+}
+
 const (
 	systemTimePath = "/api/diagnostics/system/system_time"
+	// gatewaysPath: a diferencia de routes/gateway/status, dice cuál es la
+	// puerta por defecto. Los dos piden el mismo privilegio.
+	gatewaysPath = "/api/routing/settings/search_gateway"
 	// cpuStreamPath sirve un evento por segundo y no termina solo: se corta en
 	// cuanto llega el primer dato.
 	cpuStreamPath = "/api/diagnostics/cpu_usage/stream"
@@ -392,7 +409,46 @@ func (p *Poller) Poll(ctx context.Context) (*probe.PayloadData, error) {
 	if bw := p.clientTraffic(ctx, invertARP(data.Arp)); bw != nil {
 		data.ClientBw = bw
 	}
+	var gateways gatewaySearch
+	if err := p.get(ctx, gatewaysPath, &gateways); err == nil {
+		data.System.LatencyMs, data.System.LossPct = wanQuality(gateways.Rows)
+	}
 	return data, nil
+}
+
+// wanQuality da la latencia y la pérdida de la puerta por defecto, la IPv4 si
+// hay una por familia. Si esa no se monitoriza no se usa otra: sería la medida
+// de una línea distinta.
+func wanQuality(rows []gatewayRow) (latency, loss *float64) {
+	var def *gatewayRow
+	for i := range rows {
+		row := &rows[i]
+		if row.DefaultGW && (def == nil || (def.IPProtocol != "inet" && row.IPProtocol == "inet")) {
+			def = row
+		}
+	}
+	if def == nil {
+		return nil, nil
+	}
+	latency = parseMeasure(def.Delay, "ms")
+	loss = parseMeasure(def.Loss, "%")
+	if loss != nil && *loss > 100 {
+		loss = nil
+	}
+	// Sin ninguna respuesta OPNsense da "0.0 ms", que no es una latencia.
+	if loss != nil && *loss == 100 {
+		latency = nil
+	}
+	return latency, loss
+}
+
+// parseMeasure lee "9.4 ms" o "1.5 %". "~" es que no hay medida.
+func parseMeasure(raw, unit string) *float64 {
+	n, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), unit)), 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
+		return nil
+	}
+	return &n
 }
 
 // invertARP: el payload lleva MAC -> IPv4 y traffic/top viene por IP.

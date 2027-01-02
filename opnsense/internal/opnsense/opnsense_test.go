@@ -77,6 +77,8 @@ func TestPollReturnsDocumentedSystemCountersAndARP(t *testing.T) {
 			serveStream(t, w, "cpu_usage_stream.txt")
 		case "/api/diagnostics/traffic/top/lan":
 			serveFixture(t, w, "traffic_top.json")
+		case gatewaysPath:
+			serveFixture(t, w, "gateways.json")
 		default:
 			t.Errorf("unexpected request path %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -116,6 +118,9 @@ func TestPollReturnsDocumentedSystemCountersAndARP(t *testing.T) {
 	}
 	if data.FDB != nil || data.Wan != nil || data.System.RxBps != nil || data.System.TxBps != nil {
 		t.Errorf("payload contains inferred data: FDB=%+v WAN=%+v RX=%v TX=%v", data.FDB, data.Wan, data.System.RxBps, data.System.TxBps)
+	}
+	if l, loss := data.System.LatencyMs, data.System.LossPct; l == nil || *l != 9.4 || loss == nil || *loss != 1.5 {
+		t.Errorf("latency = %v, loss = %v, want those of the default IPv4 gateway", l, loss)
 	}
 }
 
@@ -324,6 +329,8 @@ func TestPollReadsCountersFromARealSystem(t *testing.T) {
 			serveStream(t, w, "cpu_usage_stream.txt")
 		case "/api/diagnostics/traffic/top/lan":
 			serveFixture(t, w, "traffic_top.json")
+		case gatewaysPath:
+			serveFixture(t, w, "gateways.json")
 		default:
 			t.Errorf("unexpected request path %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -423,6 +430,8 @@ func TestPollKeepsGoingWithoutDashboardPrivilege(t *testing.T) {
 			"/api/diagnostics/traffic/top/lan",
 			"/api/diagnostics/cpu_usage/stream":
 			http.Error(w, "forbidden", http.StatusForbidden)
+		case gatewaysPath:
+			http.Error(w, "forbidden", http.StatusForbidden)
 		default:
 			t.Errorf("unexpected request path %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -440,6 +449,9 @@ func TestPollKeepsGoingWithoutDashboardPrivilege(t *testing.T) {
 	}
 	if data.System.SysInfo != nil || data.System.Temp != nil || data.System.CPU != nil {
 		t.Fatalf("sin permiso no hay dato que inventar: sysinfo=%+v temp=%v cpu=%v", data.System.SysInfo, data.System.Temp, data.System.CPU)
+	}
+	if data.System.LatencyMs != nil || data.System.LossPct != nil {
+		t.Fatalf("latency = %v, loss = %v without the gateways privilege", data.System.LatencyMs, data.System.LossPct)
 	}
 	// #65: sin el privilegio de Reporting se declara la fuente como no
 	// disponible, que es distinto de "sin datos esta ronda".
@@ -674,6 +686,8 @@ func TestClientTrafficIntegratesRatesIntoPerClientCounters(t *testing.T) {
 			serveStream(t, w, "cpu_usage_stream.txt")
 		case "/api/diagnostics/traffic/top/lan":
 			serveFixture(t, w, "traffic_top.json")
+		case gatewaysPath:
+			serveFixture(t, w, "gateways.json")
 		default:
 			t.Errorf("unexpected request path %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -760,6 +774,8 @@ func TestClientTrafficDropsTheWindowAfterAFailedSample(t *testing.T) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 		case "/api/diagnostics/cpu_usage/stream":
 			http.Error(w, "forbidden", http.StatusForbidden)
+		case gatewaysPath:
+			serveFixture(t, w, "gateways.json")
 		default:
 			t.Errorf("unexpected request path %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -865,6 +881,8 @@ func TestInsightTrafficUsesExactTotals(t *testing.T) {
 		case "/api/diagnostics/traffic/top/lan":
 			sawTop = true
 			serveFixture(t, w, "traffic_top.json")
+		case gatewaysPath:
+			serveFixture(t, w, "gateways.json")
 		default:
 			t.Errorf("unexpected request path %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -920,5 +938,34 @@ func TestNewDefaultsTheTrafficInterface(t *testing.T) {
 	}
 	if got := New(Config{Host: "https://firewall.test", TrafficInterfaces: "lan,opt1"}).cfg.TrafficInterfaces; got != "lan,opt1" {
 		t.Fatalf("configured traffic interfaces = %q", got)
+	}
+}
+
+func TestWanQuality(t *testing.T) {
+	num := func(n float64) *float64 { return &n }
+	show := func(n *float64) string {
+		if n == nil {
+			return "nil"
+		}
+		return fmt.Sprint(*n)
+	}
+	other := gatewayRow{IPProtocol: "inet", Delay: "48.3 ms", Loss: "4.0 %"}
+	for _, tc := range []struct {
+		name          string
+		rows          []gatewayRow
+		latency, loss *float64
+	}{
+		{"no gateways", nil, nil, nil},
+		{"no default", []gatewayRow{other}, nil, nil},
+		{"default without monitor", []gatewayRow{other, {IPProtocol: "inet", DefaultGW: true, Delay: "~", Loss: "~"}}, nil, nil},
+		{"only IPv6 default", []gatewayRow{other, {IPProtocol: "inet6", DefaultGW: true, Delay: "12.9 ms", Loss: "0.0 %"}}, num(12.9), num(0)},
+		{"IPv4 before IPv6", []gatewayRow{{IPProtocol: "inet", DefaultGW: true, Delay: "9.4 ms", Loss: "0.0 %"}, {IPProtocol: "inet6", DefaultGW: true, Delay: "12.9 ms", Loss: "0.0 %"}}, num(9.4), num(0)},
+		{"line down", []gatewayRow{{IPProtocol: "inet", DefaultGW: true, Delay: "0.0 ms", Loss: "100.0 %"}}, nil, num(100)},
+		{"garbage", []gatewayRow{{IPProtocol: "inet", DefaultGW: true, Delay: "NaN ms", Loss: "140 %"}}, nil, nil},
+	} {
+		latency, loss := wanQuality(tc.rows)
+		if show(latency) != show(tc.latency) || show(loss) != show(tc.loss) {
+			t.Errorf("%s: latency %s, loss %s; want %s, %s", tc.name, show(latency), show(loss), show(tc.latency), show(tc.loss))
+		}
 	}
 }

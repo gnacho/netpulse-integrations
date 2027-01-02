@@ -12,6 +12,7 @@ Status: **beta, validated against OPNsense 26.7 in a VM and on a user unit, stil
 - Memory from `system_resources` and the hottest sensor from `system_temperature`. Both are best effort: a user without the dashboard privilege keeps the counters and the ARP.
 - Uptime and load average from `system_time`, and CPU usage from the first event of `cpu_usage/stream`. The firewall serves the CPU as an SSE stream that never ends by itself, so the pusher reads one event and closes the connection. These are best effort too. The load average travels in the payload for parity with the native agent, which reports it from ubus, but the dashboard does not render it yet.
 - Per-client traffic for the Clients view. Network Insight (`FlowSourceAddrTotals`) is the preferred source and keeps exact per-host byte totals: the pusher reads the fixed "today" window and reports `out` (traffic towards the host, its download) and `in` (traffic from it) per MAC, using the ARP table for the IP to MAC mapping. Without the `Diagnostics: Network Insight` privilege the endpoint answers 403 and the pusher falls back to `traffic/top`, which integrates a 2 second iftop rate into a running total per MAC; that number is an average of samples, not bytes counted by the firewall, and it misses transfers shorter than the poll interval. In both cases a host that is not in the ARP table is not reported, and the download/upload split was checked against a known download (#65, #78).
+- WAN latency and packet loss, as OPNsense already measures them for its default gateway (`routing/settings/search_gateway`), the IPv4 one when there is one per family. This needs the optional `System: Gateways` privilege and gateway monitoring enabled in OPNsense. With every probe lost, only the 100% loss is reported, without latency (#121).
 - Optional WAN RX/TX rates from counter deltas when an interface is explicitly selected.
 - Standard CA verification, a PEM CA file, a full-certificate SHA-256 pin or an explicit insecure opt-out.
 - Terminal classification for HTTP 401 and 403 responses. Other HTTP failures remain retryable.
@@ -25,7 +26,7 @@ All requests use GET. The integration does not write OPNsense configuration, ins
 - The first WAN poll establishes a counter baseline and emits no rate. Counter resets also emit no rate for that sample.
 - Link state, negotiated speed and WAN IP/gateway/DNS are not inferred from interface statistics.
 - NDP/IPv6 neighbor data is not mixed into the IPv4-only ARP payload.
-- DHCP leases, aliases and gateways are outside this first slice.
+- DHCP leases and aliases are outside this first slice.
 
 ## API privileges
 
@@ -40,9 +41,14 @@ no more:
 | `Lobby: Dashboard` | `diagnostics/system/system_information` |
 | `Diagnostics: Network Insight` | `diagnostics/networkinsight/top` (optional, exact per-client totals) |
 | `Reporting: Traffic` | `diagnostics/traffic/top` (optional, per-client traffic fallback) |
+| `System: Gateways` | `routing/settings/search_gateway` (optional, WAN latency and packet loss) |
+
+`System: Gateways` also allows editing gateways, and OPNsense has no read-only
+variant. To keep the user read-only, add `System: Deny config write` as well.
+Without `System: Gateways` everything else works the same.
 
 `System: Firmware` is not needed, even though `core/firmware/status` answers 403
-without it. Every request the pusher makes lives in the `diagnostics` module. The
+without it. Every other request the pusher makes lives in the `diagnostics` module. The
 interface label lookup is best effort and falls back to the raw interface name
 when the user cannot read it.
 

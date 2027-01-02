@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- WAN latency and packet loss, read from the default gateway that OPNsense
+  monitors. It needs the optional `System: Gateways` privilege; without it
+  nothing changes (#121).
+
 ## [0.1.0-beta.6] - 2026-12-12
 
 - A credential rejection (HTTP 401 or 403) no longer stops the pusher until a

@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0-beta.7] - 2027-01-02
 
 - WAN latency and packet loss, read from the default gateway that OPNsense
   monitors. It needs the optional `System: Gateways` privilege; without it
